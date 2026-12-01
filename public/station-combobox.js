@@ -997,6 +997,19 @@
     }
 
     function setValue(name, { silent = false } = {}) {
+      // A silent (programmatic) sync — e.g. the Near-me fallback settling late
+      // and re-seeding the picker's value — is not a rider closing the list, so
+      // it must neither yank an open list shut nor arm the 350ms re-open
+      // suppression window (which swallowed the rider's first tap when the
+      // sync landed just before it). Record the value; if the list is open
+      // closeList() restores the label later.
+      if (silent) {
+        selectedValue = name || "";
+        if (mode === "closed") {
+          updateTriggerLabel();
+        }
+        return;
+      }
       selectStation(name, { silent });
     }
 
