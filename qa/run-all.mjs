@@ -44,6 +44,8 @@ const SMOKE_SCRIPTS = [
   "journey-detail-footer-above-ad.mjs",
   "detail-picker-dropdown-position.mjs",
   "nearby-content-above-ad.mjs",
+  "nearby-picker-late-sync-keeps-open.mjs",
+  "nearby-manual-station-no-location.mjs",
   "nearby-pin-notify-label.mjs",
   "static-page-above-ad.mjs",
   "store-links.mjs",
