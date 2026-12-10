@@ -72,6 +72,7 @@ const SMOKE_SCRIPTS = [
   "near-me-nearest-station-region.mjs",
   "route-swipe-keeps-active-route.mjs",
   "adelaide-dogfood-gate.mjs",
+  "adelaide-belair-direction-stub.mjs",
   "amsterdam-dogfood-gate.mjs",
   "amsterdam-line-map-conformance.mjs",
   "rotterdam-dogfood-gate.mjs",
