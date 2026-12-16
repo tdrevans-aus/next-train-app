@@ -87,11 +87,11 @@
   },
   "dependencies": {
     "@capacitor-community/admob": "^8.0.0",
-    "@capacitor/android": "^8.5.0",
-    "@capacitor/cli": "^8.5.0",
-    "@capacitor/core": "^8.5.0",
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/cli": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
     "@capacitor/geolocation": "^8.2.1",
-    "@capacitor/ios": "^8.5.0",
+    "@capacitor/ios": "^8.7.1",
     "@capgo/native-purchases": "^8.6.5",
     "@sentry/browser": "10.69.0",
     "@sentry/capacitor": "^4.3.0",
@@ -104,5 +104,8 @@
     "esbuild": "^0.28.1",
     "patch-package": "^8.0.1",
     "playwright": "^1.62.1"
+  },
+  "overrides": {
+    "zod": "4.6.7"
   }
 }
