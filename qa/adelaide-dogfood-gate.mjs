@@ -24,6 +24,7 @@ import { loadAdelaideStatic, fetchStationBoard } from "../lib/providers/adelaide
 import { assertSnapshotNotStaleTodayOrSkip } from "./lib/assert-not-stale.mjs";
 import { getMultiCityNextTrain } from "../lib/cities/live-city-api.js";
 import { skipLiveLine } from "./helpers/service-hours.mjs";
+import { departableBelairTrips } from "./helpers/adelaide-belair-trips.mjs";
 
 function assert(condition, message) {
   if (!condition) {
@@ -161,14 +162,14 @@ assert(
 // (BEL) rather than by tripMatchesMarketingChip/isTerminatingAtStation — the very functions the
 // regression check exists to exercise, so re-using them here would just echo the same bug back
 // instead of independently confirming a trip genuinely exists.
-async function assertLegacyNextTrainOrNoService({ label, station, next }) {
+async function assertLegacyNextTrainOrNoService({ label, station, next, direction, board: stubBoard }) {
   if (next !== null) {
     return;
   }
-  const board = await fetchStationBoard(station);
-  const belairTripsOnBoard = board.trips.filter(
-    (trip) => String(trip.routeShortName || "").toUpperCase() === "BEL"
-  );
+  const board = stubBoard ?? (await fetchStationBoard(station));
+  // Direction-aware: only a departable trip heading the way the chip points is evidence of a
+  // matching bug (an outbound/past BEL trip legitimately leaves a hub-bound chip empty overnight).
+  const belairTripsOnBoard = departableBelairTrips(board.trips, direction, new Date());
   if (belairTripsOnBoard.length === 0) {
     console.log(
       skipLiveLine("adelaide", new Date(), {
@@ -211,6 +212,7 @@ assert(
 await assertLegacyNextTrainOrNoService({
   label: 'legacy label "Belair line Belair" from Adelaide Railway Station',
   station: "Adelaide Railway Station",
+  direction: "outbound",
   next: legacyOutboundNextTrain.next,
 });
 
@@ -227,8 +229,10 @@ assert(
 await assertLegacyNextTrainOrNoService({
   label: 'Goodwood towards "Adelaide Railway Station (Belair line)"',
   station: "Goodwood",
+  direction: "hub",
   next: legacyHubNextTrain.next,
 });
+
 
 console.log(
   "adelaide-dogfood-gate: ok (live, Vercel board 404, seven hub chips (terminus-only/Perth style), Goodwood's hub-bound chips carry the line name, terminating-here filter, hub-bound chips proven to have real captured trips behind them (city-bound feed destination \"City\" recognised), Osborne short-workings attributed to their line, BART stays planned, snapshot not stale today)"
