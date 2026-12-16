@@ -41,8 +41,19 @@ export async function openStationSearch(page, { rootSelector, inputSelector, lis
     return;
   }
 
-  // Fall back to the nearby-mode picker's browse-then-search shape.
-  await searchRow.waitFor({ state: "visible", timeout: 20000 });
+  // Fall back to the nearby-mode picker's browse-then-search shape. Retry the
+  // open (rather than waiting on a closed list) if the list isn't showing —
+  // e.g. it was closed under us by an async re-render.
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    if (await searchRow.isVisible().catch(() => false)) {
+      break;
+    }
+    if (attempt > 0 || !(await page.locator(listboxSelector).isVisible().catch(() => false))) {
+      await input.press("Enter");
+    }
+    await searchRow.waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
+  }
+  await searchRow.waitFor({ state: "visible", timeout: 5000 });
   await searchRow.click();
   await page.waitForSelector(`${rootSelector} .station-combobox-search-input`, {
     state: "visible",
