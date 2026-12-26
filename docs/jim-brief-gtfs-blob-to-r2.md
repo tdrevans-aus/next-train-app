@@ -91,7 +91,8 @@ Moving there removes both risks.
 - The selector is proven offline in the same or a sibling gate: `blob`, `r2` and `both` call the
   right fakes in the right order, and `both` fails loudly when either fake throws.
 - The copy script's `--dry-run` runs locally against the public Blob base and lists every object,
-  with no credentials set. Paste its output in the PR. This session's network allows the Blob host.
+  with no credentials set. Paste its output in the PR. This session's network allows the Blob host,
+  but Node's built-in `fetch` only uses the session proxy when run with `NODE_USE_ENV_PROXY=1`.
 - `node qa/lib-bare-import-gate.mjs` passes.
 - `node qa/run-all.mjs --smoke` passes, with the new gate(s) registered at the smoke tier.
 - No secret values anywhere in the diff, the PR or the logs.
