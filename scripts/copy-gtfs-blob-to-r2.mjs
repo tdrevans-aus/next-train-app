@@ -56,8 +56,9 @@ const sha256 = (buffer) => createHash("sha256").update(buffer).digest("hex");
 
 /**
  * @returns {Promise<{ lines: string[], counts: Record<string, number>, ok: boolean }>}
- *   ok is false on any hash mismatch or failed object, or if no snapshot zip was found at all.
- *   An object that is 404 at the source is reported as missing, not a failure.
+ *   ok is false on any hash mismatch or failed object, on any snapshot zip missing at the
+ *   source (listed in missingZips), or if there was no zip to copy. A manifest or status
+ *   record that is 404 at the source is only reported as missing.
  */
 export async function copySnapshots({
   objects = listObjects(),
@@ -70,6 +71,7 @@ export async function copySnapshots({
   const lines = [];
   const counts = { found: 0, copied: 0, missing: 0, mismatch: 0, failed: 0 };
   let zips = 0;
+  const missingZips = [];
   const report = (status, key, detail = "") => {
     counts[status] += 1;
     const line = `${status.padEnd(8)} ${key}${detail ? `  ${detail}` : ""}`;
@@ -84,6 +86,7 @@ export async function copySnapshots({
     try {
       const source = await fetchImpl(`${sourceUrl}${bust()}`, dryRun ? { method: "HEAD" } : {});
       if (source.status === 404) {
+        if (key.endsWith(".zip")) missingZips.push(key);
         report("missing", key, "(not at source)");
         continue;
       }
@@ -114,7 +117,8 @@ export async function copySnapshots({
       report("failed", key, error?.message ?? String(error));
     }
   }
-  return { lines, counts, ok: counts.mismatch === 0 && counts.failed === 0 && zips > 0 };
+  const ok = counts.mismatch === 0 && counts.failed === 0 && missingZips.length === 0 && zips > 0;
+  return { lines, counts, missingZips, ok };
 }
 
 async function main() {
@@ -129,7 +133,10 @@ async function main() {
   }
   const cities = listSnapshotCities();
   console.log(`${dryRun ? "DRY RUN: " : ""}${cities.length} snapshot keys in code: ${cities.join(", ")}`);
-  const { counts, ok } = await copySnapshots({ objects: listObjects(cities), dryRun });
+  const { counts, missingZips, ok } = await copySnapshots({ objects: listObjects(cities), dryRun });
+  if (missingZips.length) {
+    console.error(`::error::Snapshot zip(s) missing at source: ${missingZips.join(", ")}`);
+  }
   console.log(`\n${Object.entries(counts).map(([k, v]) => `${k}=${v}`).join(" ")} -> ${ok ? "OK" : "FAILED"}`);
   process.exit(ok ? 0 : 1);
 }
