@@ -196,6 +196,33 @@ const secrets = [env.R2_ACCOUNT_ID, env.R2_ACCESS_KEY_ID, env.R2_SECRET_ACCESS_K
   assert.deepEqual(missingStoreEnv({ GTFS_STORE: "both", ...env }), ["BLOB_READ_WRITE_TOKEN"]);
 }
 
+/**
+ * runGtfsRefresh over one synthetic city, offline. By default its upstream is unchanged,
+ * so it succeeds and only the status record is written; `changed` publishes it.
+ */
+async function refreshOneCity(putImpl, { changed = false } = {}) {
+  const saved = [STANDALONE.splice(0), SHARED_GROUPS.splice(0)];
+  const originals = { fetch: globalThis.fetch, log: console.log, error: console.error };
+  globalThis.fetch = async (url) =>
+    String(url).endsWith(".json")
+      ? Response.json({ etag: changed ? "old" : "v1" })
+      : new Response(null, { headers: { etag: "v1" } });
+  console.log = console.error = () => {};
+  STANDALONE.push({
+    city: "canberra",
+    url: "http://qa.invalid/gtfs.zip",
+    build: () => ({ output: { "calendar.txt": "service_id,start_date,end_date\n" } }),
+  });
+  try {
+    return await runGtfsRefresh({ putImpl });
+  } finally {
+    STANDALONE.splice(0, STANDALONE.length, ...saved[0]);
+    SHARED_GROUPS.push(...saved[1]);
+    Object.assign(globalThis, { fetch: originals.fetch });
+    Object.assign(console, { log: originals.log, error: originals.error });
+  }
+}
+
 // 5. A stuck R2 (a fetch that never settles and ignores its abort signal).
 {
   const stuck = () => {
@@ -242,7 +269,8 @@ const secrets = [env.R2_ACCOUNT_ID, env.R2_ACCESS_KEY_ID, env.R2_SECRET_ACCESS_K
   assert.equal(two.calls.length, 3, "the status record still gets one attempt");
 
   // The cron's numbers fit inside api/health.js's maxDuration with room for the Blob writes.
-  const statusWrites = 1 + STANDALONE.length + SHARED_GROUPS.flatMap((g) => g.cities).length;
+  // One per city, the final one, and one rewrite of a failed final one.
+  const statusWrites = 2 + STANDALONE.length + SHARED_GROUPS.flatMap((g) => g.cities).length;
   const worstMs = CRON_R2_LIMITS.budgetMs + statusWrites * CRON_R2_LIMITS.statusFloorMs;
   const maxDurationMs = 1000 * JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")).functions["api/health.js"].maxDuration;
   assert.ok(worstMs <= maxDurationMs / 3, `cron R2 worst case ${worstMs}ms is too close to ${maxDurationMs}ms`);
@@ -260,32 +288,105 @@ const secrets = [env.R2_ACCOUNT_ID, env.R2_ACCESS_KEY_ID, env.R2_SECRET_ACCESS_K
       r2Limits: { timeoutMs: 20, budgetMs: 20 },
     });
     assert.match((await rejection(limited("gtfs/a.zip", "x"))).message, /TimeoutError after 20ms/);
-    assert.match(limited.r2Error, /write to r2 store failed/);
+    assert.match(limited.storeError, /write to r2 store failed/);
   } finally {
     globalThis.fetch = realFetch;
   }
 
-  // A whole refresh run: it fails with a clear error, and the status record still reaches Blob.
+  // A whole refresh run whose only city would succeed: the stuck R2 alone fails it.
   const blobWrites = [];
   const runPut = createGtfsPut({
     env: { ...env, GTFS_STORE: "both" },
     blobPut: async (pathname, body) => (blobWrites.push({ pathname, body }), { url: pathname }),
     r2Put: createR2Put({ env, fetchImpl: stuck().fetchImpl, sleep: noSleep, timeoutMs: 20, budgetMs: 40, statusFloorMs: 10 }),
   });
-  const saved = [STANDALONE.splice(0), SHARED_GROUPS.splice(0)];
-  const originalError = console.error;
-  console.error = () => {};
-  let report;
-  try {
-    report = await within(2000, runGtfsRefresh({ putImpl: runPut }));
-  } finally {
-    console.error = originalError;
-    STANDALONE.push(...saved[0]);
-    SHARED_GROUPS.push(...saved[1]);
-  }
+  const report = await within(2000, refreshOneCity(runPut));
+  assert.equal(report.succeeded, 1);
+  assert.equal(report.failed, 0);
   assert.equal(report.ok, false, "a stuck R2 fails the run");
   assert.match(report.storeError, /_refresh-status\.json.*TimeoutError/);
-  assert.deepEqual(blobWrites.map((w) => w.pathname), [REFRESH_STATUS_BLOB_PATH]);
+  assert.ok(blobWrites.length > 0, "the status record still reaches Blob");
+  for (const write of blobWrites) {
+    assert.equal(write.pathname, REFRESH_STATUS_BLOB_PATH);
+    assert.equal(JSON.parse(write.body).ok, false);
+  }
+}
+
+// 5b. No stored status record claims success once a store write has failed.
+{
+  // `fails(n)`: whether the n-th status write to that store (from 1) is refused.
+  // The city is unchanged, so write 1 is the mid-run record and write 2 the final one.
+  const run = async ({ store = "both", r2Fails = () => false, blobFails = () => false, changed = false } = {}) => {
+    const make = (fails, failZip) => {
+      const stored = [];
+      let writes = 0;
+      const put = async (pathname, body) => {
+        if (pathname === REFRESH_STATUS_BLOB_PATH) {
+          writes += 1;
+          if (fails(writes)) throw new Error("refused");
+          stored.push(JSON.parse(body));
+        } else if (failZip) {
+          throw new Error("refused");
+        }
+        return { url: pathname };
+      };
+      return { put, stored, last: () => stored.at(-1), writes: () => writes };
+    };
+    const r2 = make(r2Fails);
+    const blob = make(blobFails, changed === "blob-zip-fails");
+    const storeEnv = { GTFS_STORE: store, NEXT_TRAIN_GTFS_BLOB_BASE: "https://pub-test.r2.dev/gtfs" };
+    const putImpl = createGtfsPut({ env: storeEnv, blobPut: blob.put, r2Put: r2.put });
+    const report = await refreshOneCity(putImpl, { changed: Boolean(changed) });
+    return { report, r2, blob };
+  };
+  const failedOn = (record, name) => {
+    assert.equal(record.ok, false, "a stored record claims success");
+    assert.match(record.storeError, new RegExp(`write to ${name} store failed`));
+  };
+
+  const healthy = await run();
+  assert.equal(healthy.report.ok, true, "control: the city succeeds on healthy stores");
+  assert.equal(healthy.blob.writes(), 2, "no rewrite when nothing failed");
+  assert.equal(healthy.blob.last().ok, true);
+
+  // Only the final R2 status write (and its rewrite) fails.
+  const last = await run({ r2Fails: (n) => n >= 2 });
+  assert.equal(last.report.ok, false);
+  failedOn(last.blob.last(), "r2");
+  assert.match(last.blob.last().storeError, /_refresh-status\.json/);
+  assert.ok(last.blob.stored.slice(1).every((r) => r.ok === false), "Blob never took an ok:true final record");
+  // Only `ok` and `storeError` differ from a healthy record.
+  const { ok, storeError, ranAt, ...rest } = last.blob.last();
+  const { ok: _ok, ranAt: _ranAt, ...expected } = healthy.blob.last();
+  assert.deepEqual(rest, expected);
+
+  // A passing failure: the rewrite reaches R2 too, replacing its mid-run ok:true record.
+  const once = await run({ r2Fails: (n) => n === 2 });
+  failedOn(once.r2.last(), "r2");
+  failedOn(once.blob.last(), "r2");
+
+  // R2 took the final record before Blob refused it.
+  for (const blobFails of [(n) => n === 2, (n) => n >= 2]) {
+    const r = await run({ blobFails });
+    assert.equal(r.report.ok, false);
+    failedOn(r.r2.last(), "blob");
+  }
+
+  const zip = await run({ changed: "blob-zip-fails" });
+  assert.equal(zip.report.failed, 1);
+  failedOn(zip.r2.last(), "blob");
+  failedOn(zip.blob.last(), "blob");
+
+  const r2Only = await run({ store: "r2", r2Fails: (n) => n === 2 });
+  assert.equal(r2Only.report.ok, false);
+  failedOn(r2Only.r2.last(), "r2");
+  assert.equal(r2Only.blob.writes(), 0);
+
+  // Blob only: as before, one attempt per write and the response is unaffected.
+  const blobOnly = await run({ store: "blob", blobFails: (n) => n === 2 });
+  assert.equal(blobOnly.report.ok, true);
+  assert.equal(blobOnly.report.storeError, undefined);
+  assert.equal(blobOnly.blob.writes(), 2);
 }
 
 // 6. The copy: object list from code, and it goes red on a mismatch.
