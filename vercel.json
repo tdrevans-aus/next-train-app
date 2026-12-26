@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm install",
+  "regions": ["syd1"],
   "crons": [
     {
       "path": "/api/health",
@@ -10,8 +11,7 @@
   ],
   "functions": {
     "api/health.js": {
-      "maxDuration": 300,
-      "regions": ["syd1"]
+      "maxDuration": 300
     },
     "api/directions.js": {
       "maxDuration": 30

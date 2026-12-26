@@ -28,16 +28,14 @@ import { getStaleCityReport } from "../lib/providers/gtfs/staleness-registry.js"
  */
 // maxDuration is set in vercel.json's "functions" block instead of here.
 //
-// This function is also pinned to region "syd1" in vercel.json's
-// functions["api/health.js"] block (docs/jim-brief-canberra-refresh-region.md,
-// 13 Sep 2026). The Canberra GTFS refresh (below) downloads from
-// www.transport.act.gov.au, which sits behind Cloudflare; Cloudflare serves
-// a managed JS challenge (403, `cf-mitigated: challenge`) to this project's
-// default US egress (iad1) but returns 200 from syd1. Pinning the whole
-// function - rather than only the fetch - is the only way to change which
-// region Vercel actually runs it in. Side effect: the UptimeRobot liveness
-// check now also runs from Sydney instead of the US - fine, same platform,
-// just noted here so it isn't a surprise later.
+// The whole project, this function included, runs in "syd1" (the top-level
+// "regions" key in vercel.json; docs/jim-brief-vercel-project-region-syd1.md,
+// 26 Dec 2026). Two reasons: the Hobby plan allows functions in a single
+// region only, and the Canberra GTFS refresh (below) downloads from
+// www.transport.act.gov.au, which sits behind Cloudflare and serves a managed
+// JS challenge (403, `cf-mitigated: challenge`) to US servers (iad1) but
+// returns 200 from syd1 (docs/jim-brief-canberra-refresh-region.md). Do not
+// move the region without re-checking both.
 //
 // Function memory/CPU is NOT settable via vercel.json on this project, at
 // all - confirmed on a real deployment (docs/jim-brief-vercel-memory-not-
