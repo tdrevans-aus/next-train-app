@@ -1033,25 +1033,6 @@
       </div>
     </div>
 
-    <dialog class="pro-paywall-dialog" id="ad-free-dialog">
-      <div class="pro-paywall-body">
-        <h2>Remove ads</h2>
-        <p class="pro-paywall-lede">Pay once. No subscription.</p>
-        <ul class="pro-paywall-benefits">
-          <li>No banner ads in the app</li>
-        </ul>
-        <p class="pro-paywall-price" id="ad-free-price">A$7.99</p>
-        <p class="pro-paywall-price-sub">One-time purchase</p>
-        <div class="pro-paywall-actions">
-          <button type="button" class="btn-primary" id="ad-free-purchase-btn">Remove ads</button>
-          <button type="button" class="btn-link pro-paywall-restore" id="ad-free-restore-btn">
-            Restore purchases
-          </button>
-        </div>
-        <button type="button" class="btn-secondary pro-paywall-close" id="ad-free-close-btn">Not now</button>
-      </div>
-    </dialog>
-
     <dialog class="reminders-dialog" id="reminders-dialog" aria-labelledby="reminders-dialog-title">
       <div class="reminders-dialog-body">
         <header class="reminders-dialog-header">
@@ -1147,26 +1128,6 @@
               Widget appearance
             </button>
           </div>
-        </div>
-
-        <div class="menu-pro" id="menu-ad-free-section" hidden>
-          <button type="button" class="menu-purchase-row menu-purchase-row--cta" id="menu-ad-free-cta-btn">
-            <span class="menu-purchase-title" id="menu-ad-free-cta-title">Remove ads</span>
-            <span class="menu-purchase-subtitle" id="menu-ad-free-cta-subtitle">A$7.99 · one-time</span>
-          </button>
-          <div class="menu-purchase-row menu-purchase-row--status" id="menu-ad-free-status-row" hidden>
-            <span class="menu-purchase-title" id="menu-ad-free-status-title">Ads removed</span>
-            <span class="menu-purchase-subtitle" id="menu-ad-free-status-subtitle">Thanks for supporting Next Train</span>
-          </div>
-          <button type="button" class="menu-restore-btn" id="menu-restore-purchase-btn" hidden>
-            Restore purchases
-          </button>
-          <p class="menu-ad-free-web-hint" id="menu-ad-free-web-hint" hidden>
-            Remove ads is available in the Android app.
-          </p>
-          <p class="menu-ad-free-web-hint" id="menu-ad-free-billing-hint" hidden>
-            Purchases aren&rsquo;t available on this install.
-          </p>
         </div>
 
         <nav class="menu-section-card" aria-label="Menu">
@@ -1578,7 +1539,6 @@
           deferredLoadStarted = true;
 
           const scripts = [
-            "ad-free-purchase.js",
             "analytics-bundle.js",
             "analytics.js",
             "template-wizard.js",
@@ -1626,6 +1586,7 @@
         };
       })();
     </script>
+    <script src="native-scripts.js"></script>
     <script src="geo-bundle.js"></script>
     <script src="city-manifest.seed.js"></script>
     <script src="city-manifest.js"></script>

@@ -113,11 +113,6 @@ public final class WidgetUiBuilder {
     WidgetThemePalette palette = resolveAppearancePalette(context);
     WidgetAppearanceSettings appearance = WidgetAppearanceSettings.read(context);
     RemoteViews views = new RemoteViews(context.getPackageName(), size.layoutId);
-    if (snapshot != null && snapshot.optBoolean("widgetLocked", false)) {
-      bindWidgetLocked(views, context, size, snapshot, palette);
-      applyWidgetBackground(views, context, palette, appearance, size);
-      return views;
-    }
     if (snapshot == null || snapshot.optBoolean("empty", false)) {
       bindEmpty(views, context, size, palette);
       applyWidgetBackground(views, context, palette, appearance, size);
@@ -872,77 +867,6 @@ public final class WidgetUiBuilder {
     views.setInt(R.id.widget_content, "setGravity", android.view.Gravity.TOP);
   }
 
-  /** Pro trial expired — calm locked face, not stale/error. */
-  private static void bindWidgetLocked(
-    RemoteViews views,
-    Context context,
-    WidgetSize size,
-    JSONObject snapshot,
-    WidgetThemePalette palette
-  ) {
-    int layoutId = size.layoutId;
-    boolean medium = size.isMedium();
-    float scale = size.typeScale();
-    restoreLiveLayoutChrome(views, size);
-    views.setTextViewText(R.id.widget_label, "NEXT TRAIN");
-    views.setTextViewTextSize(
-      R.id.widget_label,
-      TypedValue.COMPLEX_UNIT_SP,
-      scaleSp(medium ? 12f : 11f, scale)
-    );
-    views.setViewVisibility(R.id.widget_primary_unit, android.view.View.GONE);
-    String primary =
-      snapshot != null ? snapshot.optString("primary", "").trim() : "";
-    if (primary.isEmpty()) {
-      primary = "Widget paused";
-    }
-    views.setTextViewText(R.id.widget_primary_value, primary);
-    views.setTextViewTextSize(
-      R.id.widget_primary_value,
-      TypedValue.COMPLEX_UNIT_SP,
-      scaleSp(medium ? 18f : 16f, scale)
-    );
-    views.setTextColor(R.id.widget_label, palette.muted);
-    views.setTextColor(R.id.widget_primary_value, palette.text);
-    hideLeaveTwin(views);
-    hideStatusIfPresent(views, layoutId);
-    bindPreferredHint(views, "", layoutId);
-    views.setViewVisibility(R.id.widget_right_column, android.view.View.GONE);
-    views.setViewVisibility(R.id.widget_secondary, android.view.View.GONE);
-    views.setViewVisibility(R.id.widget_updated, android.view.View.GONE);
-    views.setViewVisibility(R.id.widget_updated_left, android.view.View.GONE);
-    String body =
-      snapshot != null ? snapshot.optString("trainClock", "").trim() : "";
-    if (body.isEmpty()) {
-      body = "Your Pro trial ended. Unlock once to keep leave-by on your home screen.";
-    }
-    views.setTextViewText(R.id.widget_train_clock, body);
-    views.setViewVisibility(R.id.widget_train_clock, android.view.View.VISIBLE);
-    views.setTextViewTextSize(
-      R.id.widget_train_clock,
-      TypedValue.COMPLEX_UNIT_SP,
-      scaleSp(medium ? 13f : 12f, scale)
-    );
-    views.setTextColor(R.id.widget_train_clock, palette.muted);
-    views.setInt(R.id.widget_train_clock, "setMaxLines", 3);
-    views.setViewVisibility(R.id.widget_route, android.view.View.VISIBLE);
-    String route =
-      snapshot != null ? snapshot.optString("route", "").trim() : "";
-    if (route.isEmpty()) {
-      route = "Unlock Pro";
-    }
-    views.setTextViewText(R.id.widget_route, route);
-    views.setTextColor(R.id.widget_route, palette.accent);
-    views.setTextViewTextSize(
-      R.id.widget_route,
-      TypedValue.COMPLEX_UNIT_SP,
-      scaleSp(medium ? 13f : 12f, scale)
-    );
-    setBottomRouteGravity(views, true);
-    setTrainStackCentered(views, true);
-    views.setOnClickPendingIntent(R.id.widget_root, buildPaywallTapIntent(context));
-  }
-
   private static void bindNearbyFallback(
     RemoteViews views,
     Context context,
@@ -992,18 +916,12 @@ public final class WidgetUiBuilder {
     if (snapshot == null || snapshot.optBoolean("empty", false)) {
       return journeyTapIntent(context, "new");
     }
-    if (snapshot.optBoolean("widgetLocked", false)) {
-      return paywallTapIntent(context);
-    }
     if (snapshot.optBoolean("nearbyFallback", false)) {
       return nearbyTapIntent(context);
     }
     String journeyId = snapshot.optString("journeyId", "").trim();
     if ("nearby".equals(journeyId) || NearbyPinHelper.JOURNEY_ID.equals(journeyId)) {
       return nearbyTapIntent(context, snapshot.optString("departureIso", ""));
-    }
-    if ("pro".equals(journeyId)) {
-      return paywallTapIntent(context);
     }
     if (!journeyId.isEmpty() && !"new".equals(journeyId)) {
       return journeyTapIntent(context, journeyId);
@@ -1082,23 +1000,6 @@ public final class WidgetUiBuilder {
     Intent intent = new Intent(context, MainActivity.class);
     intent.setAction(Intent.ACTION_VIEW);
     intent.setData(builder.build());
-    intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-    return intent;
-  }
-
-  public static PendingIntent buildPaywallTapIntent(Context context) {
-    return PendingIntent.getActivity(
-      context,
-      "paywall".hashCode(),
-      paywallTapIntent(context),
-      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-    );
-  }
-
-  public static Intent paywallTapIntent(Context context) {
-    Intent intent = new Intent(context, MainActivity.class);
-    intent.setAction(Intent.ACTION_VIEW);
-    intent.setData(Uri.parse("nexttrain://paywall"));
     intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
     return intent;
   }

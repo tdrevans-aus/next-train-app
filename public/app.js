@@ -2441,7 +2441,7 @@ function getWidgetSyncPluginForMaestro() {
 
 async function waitForWidgetSyncPlugin(maxMs = 8000) {
   const waitFn =
-    window.NextTrainScripts?.waitForCapacitor ?? window.NextTrainAdFreeNative?.waitForCapacitor;
+    window.NextTrainScripts?.waitForCapacitor;
   if (waitFn) {
     await waitFn(maxMs);
   } else {
@@ -6826,7 +6826,6 @@ async function refreshMenuAppVersionLabel() {
 
 function openMenu() {
   dismissLeaveHint();
-  window.NextTrainAdFree?.renderMenuAdFree?.();
   window.nextTrainWidget?.refreshNativeWidgetMenuItems?.();
   void refreshMenuAppVersionLabel();
   openAppDialog(menuDialog);
@@ -7019,7 +7018,7 @@ function clearAllAppData() {
   const localKeysToRemove = [];
   for (let index = 0; index < localStorage.length; index += 1) {
     const key = localStorage.key(index);
-    if (key?.startsWith("nextTrain") && key !== "nextTrainAdFreeCache") {
+    if (key?.startsWith("nextTrain")) {
       localKeysToRemove.push(key);
     }
   }
@@ -7049,12 +7048,11 @@ function clearAllAppData() {
   renderJourneyListView();
   renderJourneySwitcher();
   applyJourneysMode({ coldStart: true });
-  window.NextTrainAdFree?.refreshEntitlement?.({ silent: true });
 }
 
 function handleClearAllData() {
   const confirmed = confirm(
-    "Clear all journeys and preferences? Purchases are kept. This cannot be undone."
+    "Clear all journeys and preferences? This cannot be undone."
   );
   if (!confirmed) {
     return;

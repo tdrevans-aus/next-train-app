@@ -10,7 +10,7 @@ const chunks = [
   ["public/styles/base.css", 1, 314],
   ["public/styles/nearby.css", 315, 721],
   ["public/styles/hero.css", 722, 1571],
-  ["public/styles/ads.css", 1572, 1992],
+  ["public/styles/menu.css", 1572, 1992],
   ["public/styles/dialogs.css", 1993, 2977],
   ["public/styles/journey-detail.css", 2978, 4238],
   ["public/styles/pages.css", 4239, src.length],
