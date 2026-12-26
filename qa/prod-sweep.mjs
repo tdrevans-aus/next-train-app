@@ -135,6 +135,44 @@ const STATE_PATH = path.join(REPO_ROOT, "qa", "prod-sweep-state.json");
 const REFRESH_STALE_AFTER_MS = 30 * 60 * 60 * 1000;
 
 /**
+ * A `partial: true` record is written after each city while the cron runs, with a new
+ * `ranAt` each time. The cron is capped at 300s (vercel.json, api/health.js maxDuration),
+ * so a record still partial 15 minutes (3x the cap) after its last write belongs to a run
+ * that died or whose final write was refused. The margin covers the 60s cache lifetime and
+ * clock skew; waiting longer would gain nothing (docs/jim-brief-prod-sweep-partial-status.md).
+ */
+const REFRESH_PARTIAL_STALE_AFTER_MS = 15 * 60 * 1000;
+
+/** One line, with anything that looks like a credential removed: these strings reach CI logs. */
+function safeText(value) {
+  return String(value)
+    .replace(/\s+/g, " ")
+    .replace(/(\bhttps?:\/\/)[^/\s?#]*@/gi, "$1[redacted]@")
+    .replace(/(\bhttps?:\/\/[^\s?#]*)\?[^\s#]*/gi, "$1?[redacted]")
+    .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 [redacted]")
+    .replace(
+      /([\w-]*(?:key|token|secret|password|signature|credential|authorization)[\w-]*["']?\s*[=:]\s*["']?)(?!(?:bearer|basic)\b)[^\s"',;&]+/gi,
+      "$1[redacted]"
+    )
+    .replace(/\bvercel_blob_\w+/gi, "[redacted]")
+    .replace(/\b(?:AKIA[A-Z0-9]{16}|[a-f0-9]{32,})\b/gi, "[redacted]")
+    .trim()
+    .slice(0, 300);
+}
+
+/** The failed cities and the store error a record carries, ready to append to a failure detail. */
+function failureReasons(report) {
+  const failedResults = Array.isArray(report?.results) ? report.results.filter((r) => r && r.ok === false) : [];
+  const named = failedResults
+    .map((r) => `${safeText(r.city ?? "unknown")} — ${safeText(r.error ?? "no error recorded")}`)
+    .join(", ");
+  return (
+    (named ? `; failed cities: ${named}` : "") +
+    (report?.storeError ? `; storeError: ${safeText(report.storeError)}` : "")
+  );
+}
+
+/**
  * Exported so qa/gtfs-refresh-status-cache-gate.mjs can prove, by
  * construction and with global.fetch stubbed (no real network), that this
  * fetch always cache-busts rather than trusting an edge copy of the status
@@ -151,6 +189,10 @@ const REFRESH_STALE_AFTER_MS = 30 * 60 * 60 * 1000;
  * `report.skipped[]` (sydney, auckland, wellington, amsterdam, rotterdam,
  * malmo, uppsala) is a documented allowlist of cities never attempted, not a
  * failure, and is never part of `results[]`, so it is left out of this count.
+ *
+ * A `partial: true` record is judged on age alone first: younger than
+ * REFRESH_PARTIAL_STALE_AFTER_MS is a run in progress ("ok"), older is a run that
+ * never recorded an end ("error"), whatever its `ok` flag says.
  */
 export async function checkRefreshStatus() {
   let response;
@@ -179,10 +221,21 @@ export async function checkRefreshStatus() {
   }
   const ranAt = report?.ranAt ? new Date(report.ranAt) : null;
   const ageMs = ranAt ? Date.now() - ranAt.getTime() : null;
+  if (report?.partial === true) {
+    if (ageMs !== null && ageMs <= REFRESH_PARTIAL_STALE_AFTER_MS) {
+      return { status: "ok", detail: `refresh in progress (partial record, ranAt=${report.ranAt})` };
+    }
+    return {
+      status: "error",
+      detail: `refresh never finished: record still partial over ${
+        REFRESH_PARTIAL_STALE_AFTER_MS / (60 * 1000)
+      }m after ranAt=${report.ranAt ?? "unknown"}${failureReasons(report)}`,
+    };
+  }
   if (!report?.ok) {
     return {
       status: "error",
-      detail: `last refresh run reported failure (ranAt=${report?.ranAt ?? "unknown"}, failed=${report?.failed ?? "?"})`,
+      detail: `last refresh run reported failure (ranAt=${report?.ranAt ?? "unknown"}, failed=${report?.failed ?? "?"})${failureReasons(report)}`,
     };
   }
   if (ageMs === null || Number.isNaN(ageMs) || ageMs > REFRESH_STALE_AFTER_MS) {
@@ -198,7 +251,7 @@ export async function checkRefreshStatus() {
   if ((report?.failed ?? failedResults.length) > 0 || failedResults.length > 0) {
     const total = report?.results?.length ?? report?.failed + report?.succeeded ?? "?";
     const named = failedResults
-      .map((r) => `${r.city ?? "unknown"} — ${r.error ?? "no error recorded"}`)
+      .map((r) => `${safeText(r.city ?? "unknown")} — ${safeText(r.error ?? "no error recorded")}`)
       .join(", ");
     return {
       status: "error",
