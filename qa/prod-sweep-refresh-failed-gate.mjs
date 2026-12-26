@@ -18,6 +18,13 @@
  *   3. every city failed (report.ok: false) -> still the existing "reported
  *      failure" branch, unchanged by this fix.
  *
+ * Stale partial record (docs/jim-brief-prod-sweep-partial-status.md):
+ *   4. partial: true, ok: true, old ranAt -> "error".
+ *   5. partial: true, fresh ranAt -> "ok", detail says a run is in progress.
+ *   6. ok: false with storeError and no failed city -> detail includes the storeError.
+ *   7. ok: false with a failed city and a storeError -> detail names both, on one
+ *      line, with anything credential-shaped redacted.
+ *
  * Usage: node qa/prod-sweep-refresh-failed-gate.mjs
  */
 import assert from "assert";
@@ -131,9 +138,64 @@ async function checkAllFailed() {
   }
 }
 
+const minutesAgo = (n) => new Date(Date.now() - n * 60 * 1000).toISOString();
+
+async function checkCase(name, report, verify) {
+  const result = await withFetchStub(report, () => checkRefreshStatus());
+  try {
+    verify(result);
+    console.log(`prod-sweep-refresh-failed-gate: ${name} OK - ${result.status}: ${result.detail}`);
+  } catch (error) {
+    fail(`${name}: ${error.message}`);
+  }
+}
+
+const healthy = { ok: true, succeeded: 1, failed: 0, results: [{ city: "adelaide", ok: true }] };
+const storeError = "GTFS_STORE=both: write to r2 store failed for gtfs/_refresh-status.json: TimeoutError";
+
+async function checkPartialAndReasons() {
+  await checkCase("case 4 (old partial)", { ...healthy, partial: true, ranAt: minutesAgo(20) }, (r) => {
+    assert.strictEqual(r.status, "error", JSON.stringify(r));
+    assert.ok(r.detail.includes("partial"), r.detail);
+  });
+  await checkCase("case 5 (fresh partial)", { ...healthy, partial: true, ranAt: minutesAgo(5) }, (r) => {
+    assert.strictEqual(r.status, "ok", JSON.stringify(r));
+    assert.ok(r.detail.includes("in progress"), r.detail);
+  });
+  await checkCase(
+    "case 6 (storeError)",
+    { ...healthy, ok: false, partial: false, ranAt: freshRanAt(), storeError },
+    (r) => {
+      assert.strictEqual(r.status, "error", JSON.stringify(r));
+      assert.ok(r.detail.includes(storeError), r.detail);
+    }
+  );
+  const report = {
+    ok: false,
+    partial: false,
+    ranAt: freshRanAt(),
+    succeeded: 0,
+    failed: 1,
+    // Fake credential-shaped strings; none of these is a real secret.
+    storeError: `${storeError}\nAuthorization: Bearer FAKEbearer123456 secretAccessKey=FAKEsecretvalue`,
+    results: [
+      { city: "canberra", ok: false, error: "download failed (403) for https://example.test/gtfs.zip?apiKey=FAKEquerykey" },
+    ],
+  };
+  await checkCase("case 7 (failed city, redaction)", report, (r) => {
+    assert.strictEqual(r.status, "error", JSON.stringify(r));
+    assert.ok(r.detail.includes("canberra"), r.detail);
+    assert.ok(r.detail.includes("download failed (403)"), r.detail);
+    assert.ok(r.detail.includes("write to r2 store failed"), r.detail);
+    assert.ok(!r.detail.includes("\n"), "detail must be one line");
+    assert.ok(!r.detail.includes("FAKE"), `credential-shaped text leaked: ${r.detail}`);
+  });
+}
+
 await checkAllOk();
 await checkOneFailed();
 await checkAllFailed();
+await checkPartialAndReasons();
 
 if (process.exitCode !== 1) {
   console.log("prod-sweep-refresh-failed-gate: PASS");

@@ -142,6 +142,11 @@ Each city is then classified:
   that window (e.g. an overnight Underground closure) — reported as a distinct state from "empty"
   so a quiet board never gets read as "checked and healthy" or silently dropped.
 
+**GTFS refresh record.** The sweep also fails on the daily refresh's `_refresh-status.json`: a
+reported failure (the message names the failed cities and any `storeError`), any failed city, a
+record over 30 h old, or a record still `partial: true` 15 minutes after its `ranAt` (the run died
+or its final write was refused). A younger partial record is a run in progress and passes.
+
 **Pacing (FB-64 second fix-up, 10 Sep 2026).** `lib/api-rate-limit.js` allows 60 requests/60s/IP;
 the sweep's ~100+ requests across 33 cities used to fire back-to-back, tripping that limiter on
 the same eight UK regions every run — a repeatable false alarm, not flake (two independent
