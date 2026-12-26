@@ -53,9 +53,9 @@ exists.
 
 ## Calendar refresh
 
-**Source zip:** https://api.transport.nsw.gov.au/v1/gtfs/schedule/sydneytrains (TfNSW; published copy https://n1sivhxcnzarmc6t.public.blob.vercel-storage.com/gtfs/sydney.zip) - fetched and extracted 2026-11-22 (PR #542); the exact local download path was not recorded
-**Extracted:** 2026-11-22
-**Real validity window:** 20240915 .. 20261220
+**Source zip:** https://n1sivhxcnzarmc6t.public.blob.vercel-storage.com/gtfs/sydney.zip (published copy of the TfNSW static GTFS; fetched 2026-12-26)
+**Extracted:** 2026-12-26
+**Real validity window:** 20261222 .. 20270620
 
 ```bash
 node scripts/extract-gtfs-calendar-fixture.mjs sydney <path-to-fresh-zip>
@@ -64,6 +64,6 @@ node scripts/extract-gtfs-calendar-fixture.mjs sydney <path-to-fresh-zip>
 The script rewrites `calendar.txt` / `calendar_dates.txt` only and preserves any
 `stops`/`routes`/`trips`/`stop_times` table that already has data rows (it prints which). After
 a refresh, check `trips.txt` still references a `service_id` present in the new `calendar.txt`
-(only matters for tidiness — nothing joins them). The calendar stops covering "today" after
-20261121 — the dogfood gate will start failing then (correctly) and needs a refresh with a
+(only matters for tidiness — nothing joins them). The calendar stops covering "today" after the
+end of the validity window above — the dogfood gate will start failing then (correctly) and needs a refresh with a
 newer zip. Expected maintenance, not a bug.
