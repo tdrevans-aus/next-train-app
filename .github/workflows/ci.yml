@@ -29,6 +29,9 @@ jobs:
     timeout-minutes: 15
     env:
       QA_VERBOSE: "1"
+      # Some city gates read the live snapshot store (docs/go-live-ops.md "Snapshot storage (R2)").
+      # Unset means Vercel Blob. Read only: this workflow gets no storage secrets.
+      NEXT_TRAIN_GTFS_BLOB_BASE: ${{ vars.NEXT_TRAIN_GTFS_BLOB_BASE }}
     steps:
       - uses: actions/checkout@v4
       - id: diff
