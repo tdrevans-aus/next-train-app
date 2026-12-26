@@ -168,16 +168,6 @@
   color: var(--muted);
 }
 
-body.app-dialog-open #ad-container,
-body.app-dialog-open .ad-remove-link-wrap,
-body.widget-setup-active #ad-container,
-body.widget-setup-active .ad-remove-link-wrap,
-body.region-setup-active #ad-container,
-body.region-setup-active .ad-remove-link-wrap {
-  visibility: hidden;
-  pointer-events: none;
-}
-
 .btn-link {
   align-self: flex-start;
   border: none;

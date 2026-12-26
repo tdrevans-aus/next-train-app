@@ -349,10 +349,6 @@
     return deps.isJourneysDialogOpen?.() ?? false;
   }
 
-  function notifyAdOverlaySuppression() {
-    return deps.notifyAdOverlaySuppression?.();
-  }
-
   function isNearbyModeActive() {
     return deps?.isNearbyModeActive?.() ?? false;
   }
@@ -1075,10 +1071,6 @@ function openJourneysDialogSync() {
 
   journeysDialog.hidden = false;
   document.body.classList.add("app-dialog-open");
-  notifyAdOverlaySuppression();
-  if (isNativeApp()) {
-    void window.NextTrainAds?.hideNativeBanner?.({ force: true });
-  }
 }
 
 function closeJourneysSheet() {
@@ -1096,7 +1088,6 @@ function closeJourneysSheet() {
     !document.querySelector("dialog[open], .app-native-dialog[open]")
   ) {
     document.body.classList.remove("app-dialog-open");
-    notifyAdOverlaySuppression();
     if (isNearbyModeActive() && isNearbyFaceReadyForOnboarding() && !hasCompletedOnboarding()) {
       maybeScheduleOnboarding();
     }
@@ -1139,10 +1130,6 @@ function showSettingsDetailView() {
   syncJourneysDialogSheetMode();
   syncDetailFormForJourneyKind({ kind: libraryKind === "routes" ? "route" : "journey" });
   syncDetailDeleteChrome();
-  if (isNativeApp()) {
-    void window.NextTrainAds?.hideNativeBanner?.({ force: true });
-    notifyAdOverlaySuppression();
-  }
 }
 
 function cancelJourneyDetailEdit() {

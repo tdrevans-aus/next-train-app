@@ -1600,7 +1600,6 @@ function closeWidgetAppearanceSetup() {
   widgetSetupState.source = null;
   widgetSetupState.appWidgetId = null;
   notifyWidgetSetupOverlayActive(false);
-  window.NextTrainAds?.syncOverlaySuppression?.();
 }
 
 function openWidgetAppearanceSetup({ appWidgetId = null, source = "pin" } = {}) {
@@ -1630,7 +1629,6 @@ function openWidgetAppearanceSetup({ appWidgetId = null, source = "pin" } = {}) 
   setup.hidden = false;
   document.body.classList.add("widget-setup-active");
   notifyWidgetSetupOverlayActive(true);
-  window.NextTrainAds?.syncOverlaySuppression?.();
 }
 
 async function finishWidgetAppearanceSetup(ok = true) {

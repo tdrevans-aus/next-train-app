@@ -1,46 +1,4 @@
 /* —— Ads —— */
-.ad-slot {
-  min-height: 0;
-  margin-top: auto;
-  text-align: center;
-  border-radius: 0.9rem;
-  overflow: hidden;
-}
-
-.ad-placeholder {
-  background: var(--hero-bg);
-  border: 1px dashed var(--line-strong);
-  border-radius: 0.9rem;
-  padding: 1.1rem 1rem;
-  text-align: center;
-}
-
-.ad-placeholder-badge {
-  display: inline-block;
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 0.35rem;
-  padding: 0.2rem 0.45rem;
-  margin-bottom: 0.55rem;
-}
-
-.ad-placeholder-title {
-  margin: 0;
-  font-size: 0.92rem;
-  color: var(--muted);
-}
-
-.ad-placeholder-sub {
-  margin: 0.3rem 0 0;
-  font-size: 0.74rem;
-  color: var(--muted);
-}
-
 .ad-remove-link-wrap {
   margin: 0.35rem 0 0;
   text-align: center;
