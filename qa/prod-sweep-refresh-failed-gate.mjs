@@ -18,6 +18,13 @@
  *   3. every city failed (report.ok: false) -> still the existing "reported
  *      failure" branch, unchanged by this fix.
  *
+ * Cases a-d (docs/jim-brief-prod-sweep-partial-status.md): a mid-run record
+ * that was never finalised, and naming the reason for a failed run.
+ *   a. partial: true, ok: true, ranAt 20 min old -> "error" (never finalised).
+ *   b. partial: true, ok: true, ranAt 1 min old -> "ok" (run in progress).
+ *   c. ok: false with storeError and failed: 0 -> "error" quoting storeError.
+ *   d. storeError plus one failed city -> "error" naming both.
+ *
  * Usage: node qa/prod-sweep-refresh-failed-gate.mjs
  */
 import assert from "assert";
@@ -131,9 +138,67 @@ async function checkAllFailed() {
   }
 }
 
+const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60 * 1000).toISOString();
+const STORE_ERROR = "GTFS_STORE=both: write to r2 store failed for gtfs/_refresh-status.json: 503";
+
+async function checkCase(label, report, status, expected) {
+  const result = await withFetchStub(report, () => checkRefreshStatus());
+  try {
+    assert.strictEqual(result.status, status, `case ${label}: expected "${status}", got ${JSON.stringify(result)}`);
+    for (const text of expected) {
+      assert.ok(result.detail.includes(text), `case ${label}: expected detail to include "${text}", got: ${result.detail}`);
+    }
+    console.log(`prod-sweep-refresh-failed-gate: case ${label} OK - status ${status}: ${result.detail}`);
+  } catch (error) {
+    fail(error.message);
+  }
+}
+
+const partialReport = (ranAt) => ({
+  ok: true,
+  partial: true,
+  ranAt,
+  succeeded: 1,
+  failed: 0,
+  results: [{ city: "adelaide", ok: true }],
+});
+
 await checkAllOk();
 await checkOneFailed();
 await checkAllFailed();
+await checkCase("a (stale partial)", partialReport(minutesAgo(20)), "error", ["partial", "never finalised"]);
+await checkCase("b (fresh partial)", partialReport(minutesAgo(1)), "ok", []);
+await checkCase(
+  "c (storeError, failed: 0)",
+  {
+    ok: false,
+    partial: false,
+    storeError: STORE_ERROR,
+    ranAt: freshRanAt(),
+    succeeded: 1,
+    failed: 0,
+    results: [{ city: "adelaide", ok: true }],
+  },
+  "error",
+  ["reported failure", STORE_ERROR]
+);
+await checkCase(
+  "d (storeError and a failed city)",
+  {
+    ok: false,
+    partial: false,
+    storeError: STORE_ERROR,
+    ranAt: freshRanAt(),
+    succeeded: 1,
+    failed: 1,
+    results: [
+      { city: "canberra", ok: false, error: "download failed (403)" },
+      { city: "adelaide", ok: true },
+    ],
+  },
+  "error",
+  [STORE_ERROR, "canberra — download failed (403)"]
+);
 
 if (process.exitCode !== 1) {
   console.log("prod-sweep-refresh-failed-gate: PASS");

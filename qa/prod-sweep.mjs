@@ -135,6 +135,36 @@ const STATE_PATH = path.join(REPO_ROOT, "qa", "prod-sweep-state.json");
 const REFRESH_STALE_AFTER_MS = 30 * 60 * 60 * 1000;
 
 /**
+ * How old a `partial: true` (mid-run) record may be before it counts as never
+ * finalised (docs/jim-brief-prod-sweep-partial-status.md). The cron
+ * (/api/health, `17 3 * * *`) has `maxDuration: 300` in vercel.json and every
+ * status write refreshes `ranAt`, so a live run's latest partial record is
+ * never more than 300s old; past 300s the function is dead and no final record
+ * is coming. 15 min is 3x that cap, which absorbs the record's 60s
+ * cacheControlMaxAge, CDN/clock skew and the gap between the last partial
+ * write and the kill, without a false alarm on a sweep that lands mid-run.
+ * (The sweep runs at :43 every 6h, .github/workflows/prod-sweep.yml, 26 min
+ * after the 03:17 cron, so in practice it only sees a finished or dead run.)
+ */
+const PARTIAL_STALE_AFTER_MS = 15 * 60 * 1000;
+
+/** The status record's `results[]` entries that failed. */
+function failedRefreshResults(report) {
+  return Array.isArray(report?.results) ? report.results.filter((r) => r && r.ok === false) : [];
+}
+
+/** "city — error, city — error" for failed `results[]` entries. */
+function nameFailedCities(failedResults) {
+  return failedResults.map((r) => `${r.city ?? "unknown"} — ${r.error ?? "no error recorded"}`).join(", ");
+}
+
+/** Suffix naming a failing record's `storeError` and failed cities, when it carries them. */
+function refreshFailureReasons(report) {
+  const named = nameFailedCities(failedRefreshResults(report));
+  return `${report?.storeError ? `; storeError: ${report.storeError}` : ""}${named ? `; failed cities: ${named}` : ""}`;
+}
+
+/**
  * Exported so qa/gtfs-refresh-status-cache-gate.mjs can prove, by
  * construction and with global.fetch stubbed (no real network), that this
  * fetch always cache-busts rather than trusting an edge copy of the status
@@ -151,6 +181,14 @@ const REFRESH_STALE_AFTER_MS = 30 * 60 * 60 * 1000;
  * `report.skipped[]` (sydney, auckland, wellington, amsterdam, rotterdam,
  * malmo, uppsala) is a documented allowlist of cities never attempted, not a
  * failure, and is never part of `results[]`, so it is left out of this count.
+ *
+ * Also catches a run that was never finalised (docs/jim-brief-prod-sweep-
+ * partial-status.md): a `partial: true` record older than
+ * PARTIAL_STALE_AFTER_MS means the final status write failed (e.g. R2 took a
+ * mid-run record, then refused both final writes) or the run was killed, so it
+ * is an error whatever `ok` says. A younger one is a run in progress and is
+ * left to the other checks. A failure message carries `storeError` and the
+ * failed cities when the record has them.
  */
 export async function checkRefreshStatus() {
   let response;
@@ -179,10 +217,18 @@ export async function checkRefreshStatus() {
   }
   const ranAt = report?.ranAt ? new Date(report.ranAt) : null;
   const ageMs = ranAt ? Date.now() - ranAt.getTime() : null;
+  // A missing/unparsable ranAt gives a null/NaN age, which falls through to the
+  // checks below.
+  if (report?.partial === true && ageMs > PARTIAL_STALE_AFTER_MS) {
+    return {
+      status: "error",
+      detail: `last refresh record is a partial mid-run snapshot that was never finalised (final status write failed or the run was killed), ranAt=${report.ranAt}${refreshFailureReasons(report)}`,
+    };
+  }
   if (!report?.ok) {
     return {
       status: "error",
-      detail: `last refresh run reported failure (ranAt=${report?.ranAt ?? "unknown"}, failed=${report?.failed ?? "?"})`,
+      detail: `last refresh run reported failure (ranAt=${report?.ranAt ?? "unknown"}, failed=${report?.failed ?? "?"})${refreshFailureReasons(report)}`,
     };
   }
   if (ageMs === null || Number.isNaN(ageMs) || ageMs > REFRESH_STALE_AFTER_MS) {
@@ -194,12 +240,10 @@ export async function checkRefreshStatus() {
       ).toFixed(0)}h ago, cron may be crashing again`,
     };
   }
-  const failedResults = Array.isArray(report?.results) ? report.results.filter((r) => r && r.ok === false) : [];
+  const failedResults = failedRefreshResults(report);
   if ((report?.failed ?? failedResults.length) > 0 || failedResults.length > 0) {
     const total = report?.results?.length ?? report?.failed + report?.succeeded ?? "?";
-    const named = failedResults
-      .map((r) => `${r.city ?? "unknown"} — ${r.error ?? "no error recorded"}`)
-      .join(", ");
+    const named = nameFailedCities(failedResults);
     return {
       status: "error",
       detail: `refresh failed for ${report?.failed ?? failedResults.length}/${total} cities: ${
