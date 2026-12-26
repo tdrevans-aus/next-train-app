@@ -9,7 +9,9 @@
 # ~250MB statewide zip but only happens when Transport Victoria's file actually changes.
 #
 # Secrets required (never a silent skip):
-#   BLOB_READ_WRITE_TOKEN  - always; the job fails immediately without it
+#   BLOB_READ_WRITE_TOKEN  - unless GTFS_STORE=r2; the job fails immediately without it
+#   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_BASE
+#                          - when repo variable GTFS_STORE is r2 or both
 #   TRAFIKLAB_API_KEY      - malmo (Trafiklab static GTFS). If missing, ONLY that unit is
 #                            marked FAILED and skipped; every other unit still runs, and the job exits 1.
 #   TFNSW_API_KEY          - sydney (TfNSW static GTFS; also authenticates the daily HEAD probe of the three
@@ -50,7 +52,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+      # Snapshot storage (docs/go-live-ops.md "Snapshot storage (R2)"). Unset variables mean Vercel Blob.
+      # Upload secrets are set on the refresh step only, so install scripts never see them.
+      GTFS_STORE: ${{ vars.GTFS_STORE }}
+      NEXT_TRAIN_GTFS_BLOB_BASE: ${{ vars.NEXT_TRAIN_GTFS_BLOB_BASE }}
       TRAFIKLAB_API_KEY: ${{ secrets.TRAFIKLAB_API_KEY }}
       TFNSW_API_KEY: ${{ secrets.TFNSW_API_KEY }}
     steps:
@@ -62,6 +67,12 @@ jobs:
       - run: npm ci
       - name: Refresh changed / expiring snapshots
         env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE: ${{ secrets.R2_PUBLIC_BASE }}
           INPUT_CITIES: ${{ inputs.cities }}
           INPUT_FORCE: ${{ inputs.force }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}

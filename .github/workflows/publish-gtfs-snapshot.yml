@@ -37,6 +37,11 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # Snapshot storage (docs/go-live-ops.md "Snapshot storage (R2)"). Unset variables mean Vercel Blob.
+      # Upload secrets are set on the publish steps only, so install scripts never see them.
+      GTFS_STORE: ${{ vars.GTFS_STORE }}
+      NEXT_TRAIN_GTFS_BLOB_BASE: ${{ vars.NEXT_TRAIN_GTFS_BLOB_BASE }}
     steps:
       - uses: actions/checkout@v4
 
@@ -52,7 +57,7 @@ jobs:
       - name: Require secrets
         if: inputs.check_only != true
         run: |
-          if [ -z "${BLOB_READ_WRITE_TOKEN}" ]; then
+          if [ "${GTFS_STORE}" != "r2" ] && [ -z "${BLOB_READ_WRITE_TOKEN}" ]; then
             echo "::error::BLOB_READ_WRITE_TOKEN is not set as a GitHub Actions secret on this repo. Add it (same value as Vercel's BLOB_READ_WRITE_TOKEN) before running this workflow." >&2
             exit 1
           fi
@@ -74,6 +79,11 @@ jobs:
         run: node scripts/publish-gtfs-fixture-to-blob.mjs dublin
         env:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE: ${{ secrets.R2_PUBLIC_BASE }}
 
       # qa/gtfs-live-blob-snapshot-integrity.mjs only covers status:"live" cities (derived from
       # the registry), and dublin stays status:"planned" until Mark/Tim flip it — so it will
@@ -110,6 +120,11 @@ jobs:
         run: node scripts/publish-gtfs-fixture-to-blob.mjs copenhagen --allow-live
         env:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE: ${{ secrets.R2_PUBLIC_BASE }}
 
       - name: Verify published snapshot (copenhagen)
         if: inputs.city == 'copenhagen'

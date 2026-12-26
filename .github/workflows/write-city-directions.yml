@@ -36,6 +36,8 @@ jobs:
     env:
       CITY: ${{ inputs.city }}
       BRANCH: ${{ inputs.branch }}
+      # Snapshot read base (docs/go-live-ops.md "Snapshot storage (R2)"). Unset means Vercel Blob.
+      NEXT_TRAIN_GTFS_BLOB_BASE: ${{ vars.NEXT_TRAIN_GTFS_BLOB_BASE }}
     steps:
       - name: Validate inputs
         run: |

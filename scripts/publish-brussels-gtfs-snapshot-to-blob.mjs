@@ -22,6 +22,7 @@ import { fileURLToPath } from "url";
 import { put } from "@vercel/blob";
 import { unzipSync, zipSync } from "fflate";
 import { loadEnvLocal } from "../lib/load-env-local.js";
+import { createGtfsPut } from "../lib/providers/gtfs/store-put.js";
 import { parseCsv } from "../lib/providers/gtfs/csv.js";
 import { BRUSSELS_METRO_SHORT_NAMES } from "../lib/providers/brussels.js";
 
@@ -171,7 +172,8 @@ async function main() {
   }
 
   const pathname = "gtfs/brussels.zip";
-  const blob = await put(pathname, Buffer.from(zipped), {
+  const putImpl = createGtfsPut({ blobPut: put });
+  const blob = await putImpl(pathname, Buffer.from(zipped), {
     access: "public",
     allowOverwrite: true,
     contentType: "application/zip",

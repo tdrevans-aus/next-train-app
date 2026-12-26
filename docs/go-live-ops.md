@@ -185,6 +185,67 @@ PROD_SWEEP_BASE=https://<preview>.vercel.app npm run sweep:prod
 
 ---
 
+## Snapshot storage (R2)
+
+Moving from Vercel Blob to Cloudflare R2 (`docs/jim-brief-gtfs-blob-to-r2.md`): going over a Blob
+limit on Vercel's Hobby plan locks the store for 30 days, and R2 has no download charge.
+
+**What is stored.** `gtfs/<city>.zip` (trimmed timetable snapshot), `gtfs/<city>.json` (manifest:
+which upstream version the zip came from) and `gtfs/_refresh-status.json` (last daily refresh).
+
+**Env vars.** With none of them set, everything reads and writes Vercel Blob.
+
+| Name | Meaning | Where |
+|---|---|---|
+| `GTFS_STORE` | Where writes go: `blob` (default), `r2`, or `both` (R2 first, then Blob; either failing fails the write) | Vercel env; GitHub repo **variable** |
+| `NEXT_TRAIN_GTFS_BLOB_BASE` | Where reads come from. Unset = Blob. Includes `/gtfs` | Vercel env; GitHub repo **variable** |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | R2 S3 credentials | Vercel env; GitHub repo **secrets** |
+| `R2_PUBLIC_BASE` | The bucket's public read base, e.g. `https://pub-<hash>.r2.dev/gtfs` | Vercel env; GitHub repo **secret** |
+
+`GTFS_STORE=r2` refuses to write unless `NEXT_TRAIN_GTFS_BLOB_BASE` is set, so reads cannot be left
+on a frozen Blob store by mistake.
+
+**Copy workflow.** Actions → "Copy GTFS snapshots to R2" (manual only). Copies every object, reads
+each one back from the R2 public base and compares SHA-256. It fails on any mismatch or upload
+error, or if any expected `.zip` is missing at the source. `missing ... .json` is only a warning (cities
+published by hand only have no manifest). Safe to re-run. Locally, without credentials:
+`node scripts/copy-gtfs-blob-to-r2.mjs --dry-run` (prefix `NODE_USE_ENV_PROXY=1` behind a proxy).
+
+**When to run the copy.** Away from the 03:17 UTC health cron, the 03:23 UTC "Refresh hand-published
+GTFS snapshots" run and any manual publish: a write landing mid-copy can leave R2 a version behind
+Blob. Don't start one shortly before 03:00 UTC either. The workflow refuses to copy between 03:00 and
+04:00 UTC unless `force` is ticked.
+
+**A stuck R2.** Each upload request times out (60s in scripts, 15s in the daily cron), and the cron
+spends at most about 85s in R2 in total, inside its 300s limit. Any failed R2 write makes the cron
+report `ok: false` with `storeError`. In `both` mode the zips and manifests are then not written to
+Blob either (R2 goes first), but `_refresh-status.json` is. If R2 stays down, set `GTFS_STORE=blob`
+(before step 4 only, while reads still come from Blob).
+
+**Cutover (Tim).**
+
+1. Create a Cloudflare account and an R2 bucket (for example `next-train-gtfs`) and enable its public
+   `r2.dev` URL. `r2.dev` is rate-limited, but reads are server-side and cached for 6 hours per
+   instance; a custom domain can replace it later by changing the env vars.
+2. Create an R2 API token with Object Read & Write on that bucket only. Add the five `R2_*` values as
+   GitHub repo secrets and as Vercel production env vars.
+3. Set `GTFS_STORE=both` on Vercel (and redeploy) and as a GitHub repo variable. Run the copy
+   workflow. It must report `mismatch=0 failed=0`.
+4. Set `NEXT_TRAIN_GTFS_BLOB_BASE` to the R2 public base on Vercel and redeploy. Set the same value as
+   a GitHub repo variable, so the refresh, publish, sweep and nightly jobs read what production reads.
+   Run the "Production sweep" workflow. Every city must match its last pre-cutover result.
+5. After a week of green six-hourly sweeps, set `GTFS_STORE=r2` in both places (redeploy Vercel).
+
+**Rollback.** While `GTFS_STORE=both`: unset `NEXT_TRAIN_GTFS_BLOB_BASE` on Vercel and in the GitHub
+variables, and redeploy. Blob is current. After step 5 Blob is frozen: set `GTFS_STORE=both`,
+run "Refresh hand-published GTFS snapshots" with `force`, and wait for (or trigger) the Vercel refresh
+cron before unsetting the read base.
+
+**Later clean-up (separate PR).** Remove the Blob writes and `@vercel/blob`, make R2 the default in
+code, then delete the Blob store.
+
+---
+
 ## Crash + analytics
 
 See `docs/jim-brief-crash-analytics.md`. Tim picks tool + pastes DSN/keys; Jim implements. Until then Play Console Vitals only.
@@ -246,6 +307,7 @@ See `docs/support-reply-templates.md`.
 | 2026-09-10 | FB-64: `qa/prod-sweep.mjs` + hourly `prod-sweep.yml` monitor all 33 live cities (Perth still separately covered by UptimeRobot); corrected stale "Brisbane/Sydney planned" note — `docs/jim-brief-prod-sweep.md` |
 | 2026-09-10 | FB-64 fix-up (Mark QA FAIL on PR #355): station "empty" now requires every checked chip empty, not just the first; sampling prefers a derivable hub station; state persistence moved from a commit-to-master to Actions cache (no repo writes) — `docs/jim-brief-prod-sweep-fixups.md`, `docs/mark-note-prod-sweep.md` |
 | 2026-09-10 | FB-64 second fix-up: sweep was tripping our own `lib/api-rate-limit.js` on the same eight UK regions every run (repeatable, not flaky) — every request now paced under 60/minute, a 429 is classified as its own `throttled` outcome that can never count as a city finding or move a consecutive-failure counter, and `Retry-After` is honoured on one automatic retry; `lib/api-rate-limit.js` itself unchanged — `docs/jim-brief-prod-sweep-ratelimit.md` |
+| 2026-12-26 | Snapshot storage: R2 writer, `GTFS_STORE` switch and copy workflow added; production stays on Vercel Blob until cutover (§ Snapshot storage) |
 | 2026-09-12 | Production sweep cut from hourly to every 6 hours (`7 */6 * * *`). Hourly would have cost ~3,600 GitHub Actions minutes/month — about twice the free allowance on its own — for a one-person app with no on-call, where 6 h vs 1 h detection latency changes nothing. September's actual burn was CI volume (193 runs), not the sweep (9 runs); Tim raised the Actions spending cap to unblock merges. Alert now ~18 h after a city starts erroring. |
 | 2026-08-13 | Sentry app integration verified; `docs/sentry-integration-now.md` for GitHub alert + Cursor automation |
 | 2026-08-11 | First ops doc; `/api/health` added; support templates + Jim crash/analytics brief |
