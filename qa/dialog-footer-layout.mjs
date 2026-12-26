@@ -1,17 +1,11 @@
 /**
- * While Menu/Help/Feedback are open, native ad padding is cleared so sheets are
- * not artificially shortened for a hidden banner. Footers stay inside the sheet.
- * Usage: node qa/dialog-above-ad.mjs
+ * Menu / Help / Feedback sheets: footers stay inside the sheet.
+ * Usage: node qa/dialog-footer-layout.mjs
  */
 import { chromium } from "playwright";
-import {
-  hideNativeAdSimulatorOverlay,
-  installNativeAdSimulator,
-  NATIVE_AD_GAP_PX,
-  removeNativeAdPaddingClass,
-} from "./helpers/native-ad-sim.mjs";
 
 import { BASE } from "./helpers/dev-server.mjs";
+const GAP_PX = 4;
 const VIEWPORT = { width: 390, height: 844 };
 
 async function auditDialogFooter(page, { dialogSelector, footerId, scrollBodySelector }) {
@@ -40,15 +34,9 @@ async function auditDialogFooter(page, { dialogSelector, footerId, scrollBodySel
         footerRect.left >= dialogRect.left - gap &&
         footerRect.right <= dialogRect.right + gap;
 
-      const adPaddingCleared = !document.body.classList.contains("native-ad-banner");
-
       return {
-        ok:
-          inDialog &&
-          adPaddingCleared &&
-          document.body.classList.contains("app-dialog-open"),
+        ok: inDialog && document.body.classList.contains("app-dialog-open"),
         inDialog,
-        adPaddingCleared,
         footerBottom: Math.round(footerRect.bottom),
         dialogBottom: Math.round(dialogRect.bottom),
         dialogOpen: document.body.classList.contains("app-dialog-open"),
@@ -58,14 +46,9 @@ async function auditDialogFooter(page, { dialogSelector, footerId, scrollBodySel
       dialogSelector,
       footerId,
       scrollBodySelector,
-      gap: NATIVE_AD_GAP_PX,
+      gap: GAP_PX,
     }
   );
-}
-
-async function suppressAdForOpenDialog(page) {
-  await hideNativeAdSimulatorOverlay(page);
-  await removeNativeAdPaddingClass(page);
 }
 
 async function run() {
@@ -76,11 +59,9 @@ async function run() {
   await page.goto(`${BASE}/?reset=1&test=1&fixture=normal`);
   await page.waitForTimeout(1500);
   await page.evaluate(() => document.body.classList.add("native-app"));
-  await installNativeAdSimulator(page);
 
   await page.locator("#menu-btn").click();
   await page.waitForTimeout(500);
-  await suppressAdForOpenDialog(page);
 
   const menu = await auditDialogFooter(page, {
     dialogSelector: "#menu-dialog",
@@ -90,7 +71,6 @@ async function run() {
 
   await page.locator("#menu-help-btn").click();
   await page.waitForTimeout(500);
-  await suppressAdForOpenDialog(page);
 
   const help = await auditDialogFooter(page, {
     dialogSelector: "#help-dialog",
@@ -103,7 +83,6 @@ async function run() {
   // Help opened from menu reopens menu on close — chrome menu btn sits under the sheet.
   await page.locator("#menu-dialog[open] #menu-feedback-btn").click();
   await page.waitForTimeout(500);
-  await suppressAdForOpenDialog(page);
 
   const feedback = await page.evaluate(({ gap }) => {
     const title = document.getElementById("feedback-dialog-title");
@@ -112,15 +91,11 @@ async function run() {
     }
     const titleRect = title.getBoundingClientRect();
     return {
-      ok:
-        document.body.classList.contains("app-dialog-open") &&
-        !document.body.classList.contains("native-ad-banner") &&
-        titleRect.top > gap,
+      ok: document.body.classList.contains("app-dialog-open") && titleRect.top > gap,
       dialogOpen: document.body.classList.contains("app-dialog-open"),
       titleTop: Math.round(titleRect.top),
-      adPaddingCleared: !document.body.classList.contains("native-ad-banner"),
     };
-  }, { gap: NATIVE_AD_GAP_PX });
+  }, { gap: GAP_PX });
 
   await browser.close();
 
@@ -136,16 +111,16 @@ async function run() {
   }
 
   if (failures.length) {
-    console.error("FAIL dialog-above-ad");
+    console.error("FAIL dialog-footer-layout");
     for (const failure of failures) {
       console.error(`  ${failure}`);
     }
     process.exit(1);
   }
 
-  console.log("PASS dialog-above-ad");
+  console.log("PASS dialog-footer-layout");
   console.log(
-    `  menu + help + feedback; ad padding cleared while open (feedback title top ${feedback.titleTop}px)`
+    `  menu + help + feedback; footers inside sheets (feedback title top ${feedback.titleTop}px)`
   );
 }
 

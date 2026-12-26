@@ -1,23 +1,18 @@
 /**
- * Journey detail: content-sized sheet (no stretched white card), ad suppressed
- * while open, footer tight under form, Cancel | Save row with Delete stacked below.
- * Usage: node qa/journey-detail-footer-above-ad.mjs
+ * Journey detail: content-sized sheet (no stretched white card), footer tight under form,
+ * Cancel | Save row with Delete stacked below.
+ * Usage: node qa/journey-detail-footer-layout.mjs
  */
 import { chromium } from "playwright";
 import {
   dismissTemplateCoach,
   openJourneyDetail,
 } from "./helpers/journeys-dialog.mjs";
-import {
-  hideNativeAdSimulatorOverlay,
-  installNativeAdSimulator,
-  NATIVE_AD_GAP_PX,
-  removeNativeAdPaddingClass,
-} from "./helpers/native-ad-sim.mjs";
 import { seedPersistedJourneys } from "./helpers/travel-library.mjs";
 
 import { BASE } from "./helpers/dev-server.mjs";
 const VIEWPORT = { width: 390, height: 844 };
+const GAP_PX = 4;
 const FOOTER_BUTTON_IDS = [
   "detail-cancel-btn",
   "detail-done-btn",
@@ -77,13 +72,6 @@ async function auditJourneyDetailLayout(page) {
 
       if (!scroll || !footer || !formCard) {
         return { ok: false, error: "detail scroll, form card, or footer missing" };
-      }
-
-      if (document.body.classList.contains("native-ad-banner")) {
-        issues.push({
-          id: "native-ad-banner",
-          error: "ad padding class should be cleared while dialog open",
-        });
       }
 
       scroll.scrollTop = scroll.scrollHeight;
@@ -213,7 +201,7 @@ async function auditJourneyDetailLayout(page) {
     {
       buttonIds: FOOTER_BUTTON_IDS,
       remindIds: REMIND_TOGGLE_IDS,
-      gap: NATIVE_AD_GAP_PX,
+      gap: GAP_PX,
       maxFormGap: MAX_FORM_TO_FOOTER_GAP_PX,
       maxFooterHeight: MAX_FOOTER_ROW_HEIGHT_PX,
     }
@@ -232,11 +220,8 @@ async function run() {
   await page.waitForTimeout(1200);
 
   await page.evaluate(() => document.body.classList.add("native-app"));
-  await installNativeAdSimulator(page);
 
   await openJourneyDetailSheet(page);
-  await hideNativeAdSimulatorOverlay(page);
-  await removeNativeAdPaddingClass(page);
   await page.waitForTimeout(200);
 
   const layout = await auditJourneyDetailLayout(page);
@@ -244,18 +229,18 @@ async function run() {
   await browser.close();
 
   if (layout.error) {
-    console.error("FAIL journey-detail-footer-above-ad");
+    console.error("FAIL journey-detail-footer-layout");
     console.error(" ", layout.error);
     process.exit(1);
   }
 
   if (!layout.ok) {
-    console.error("FAIL journey-detail-footer-above-ad");
+    console.error("FAIL journey-detail-footer-layout");
     console.error(" ", JSON.stringify(layout.issues));
     process.exit(1);
   }
 
-  console.log("PASS journey-detail-footer-above-ad");
+  console.log("PASS journey-detail-footer-layout");
   console.log(
     `  content-sized sheet (empty-in-form ${layout.emptyInForm}px, footer h ${layout.footerHeight}px)`
   );
