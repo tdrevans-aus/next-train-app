@@ -1,0 +1,43 @@
+# One-off, manual-only copy of every GTFS snapshot object from Vercel Blob to Cloudflare R2,
+# hash-verified (docs/jim-brief-gtfs-blob-to-r2.md, docs/go-live-ops.md "Snapshot storage (R2)").
+# Secrets: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_BASE.
+name: Copy GTFS snapshots to R2
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only list the source objects; copy nothing"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Shares the refresh job's group so a scheduled republish cannot land in the middle of a copy.
+concurrency:
+  group: refresh-hand-published-gtfs
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Copy and verify
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE: ${{ secrets.R2_PUBLIC_BASE }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=""
+          [ "$INPUT_DRY_RUN" = "true" ] && args="--dry-run"
+          node scripts/copy-gtfs-blob-to-r2.mjs $args

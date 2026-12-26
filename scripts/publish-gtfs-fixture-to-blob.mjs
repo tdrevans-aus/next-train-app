@@ -26,6 +26,7 @@ import { put } from "@vercel/blob";
 import { zipSync } from "fflate";
 import { loadEnvLocal } from "../lib/load-env-local.js";
 import { getCity } from "../lib/providers/registry.js";
+import { createGtfsPut } from "../lib/providers/gtfs/store-put.js";
 
 loadEnvLocal();
 
@@ -65,7 +66,8 @@ for (const name of files) {
 const zipped = zipSync(zipInput, { level: 6 });
 const pathname = `gtfs/${city}.zip`;
 
-const blob = await put(pathname, Buffer.from(zipped), {
+const putImpl = createGtfsPut({ blobPut: put });
+const blob = await putImpl(pathname, Buffer.from(zipped), {
   access: "public",
   allowOverwrite: true,
   contentType: "application/zip",

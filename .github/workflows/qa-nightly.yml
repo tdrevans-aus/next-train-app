@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 45
     env:
       QA_VERBOSE: "1"
+      # Snapshot read base (docs/go-live-ops.md "Snapshot storage (R2)"). Unset means Vercel Blob.
+      NEXT_TRAIN_GTFS_BLOB_BASE: ${{ vars.NEXT_TRAIN_GTFS_BLOB_BASE }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
