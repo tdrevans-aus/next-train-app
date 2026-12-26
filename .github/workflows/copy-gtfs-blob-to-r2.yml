@@ -1,6 +1,10 @@
 # One-off, manual-only copy of every GTFS snapshot object from Vercel Blob to Cloudflare R2,
 # hash-verified (docs/jim-brief-gtfs-blob-to-r2.md, docs/go-live-ops.md "Snapshot storage (R2)").
 # Secrets: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_BASE.
+#
+# Run it away from the 03:17 UTC health cron, the 03:23 UTC "Refresh hand-published GTFS
+# snapshots" run and any manual publish: one landing mid-copy can leave R2 a version behind Blob.
+# A copy is refused between 03:00 and 04:00 UTC unless `force` is ticked (a dry run is not).
 name: Copy GTFS snapshots to R2
 
 on:
@@ -8,6 +12,11 @@ on:
     inputs:
       dry_run:
         description: "Only list the source objects; copy nothing"
+        required: false
+        type: boolean
+        default: false
+      force:
+        description: "Copy even between 03:00 and 04:00 UTC (the daily refreshes run then; also avoid manual publishes)"
         required: false
         type: boolean
         default: false
@@ -37,7 +46,12 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_PUBLIC_BASE: ${{ secrets.R2_PUBLIC_BASE }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_FORCE: ${{ inputs.force }}
         run: |
+          if [ "$INPUT_DRY_RUN" != "true" ] && [ "$INPUT_FORCE" != "true" ] && [ "$(date -u +%H)" = "03" ]; then
+            echo "::error::Not copying between 03:00 and 04:00 UTC: the daily snapshot refreshes run then. Re-run after 04:00, or tick force."
+            exit 1
+          fi
           args=""
           [ "$INPUT_DRY_RUN" = "true" ] && args="--dry-run"
           node scripts/copy-gtfs-blob-to-r2.mjs $args

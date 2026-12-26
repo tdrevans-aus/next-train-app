@@ -207,9 +207,20 @@ on a frozen Blob store by mistake.
 
 **Copy workflow.** Actions → "Copy GTFS snapshots to R2" (manual only). Copies every object, reads
 each one back from the R2 public base and compares SHA-256. It fails on any mismatch or upload
-error. `missing ... (not at source)` is expected for a few manifests (cities published by hand only);
-a missing `.zip` needs a look. Safe to re-run. Locally, without credentials:
+error, or if any expected `.zip` is missing at the source. `missing ... .json` is only a warning (cities
+published by hand only have no manifest). Safe to re-run. Locally, without credentials:
 `node scripts/copy-gtfs-blob-to-r2.mjs --dry-run` (prefix `NODE_USE_ENV_PROXY=1` behind a proxy).
+
+**When to run the copy.** Away from the 03:17 UTC health cron, the 03:23 UTC "Refresh hand-published
+GTFS snapshots" run and any manual publish: a write landing mid-copy can leave R2 a version behind
+Blob. Don't start one shortly before 03:00 UTC either. The workflow refuses to copy between 03:00 and
+04:00 UTC unless `force` is ticked.
+
+**A stuck R2.** Each upload request times out (60s in scripts, 15s in the daily cron), and the cron
+spends at most about 85s in R2 in total, inside its 300s limit. Any failed R2 write makes the cron
+report `ok: false` with `storeError`. In `both` mode the zips and manifests are then not written to
+Blob either (R2 goes first), but `_refresh-status.json` is. If R2 stays down, set `GTFS_STORE=blob`
+(before step 4 only, while reads still come from Blob).
 
 **Cutover (Tim).**
 

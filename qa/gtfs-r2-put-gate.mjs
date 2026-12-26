@@ -12,10 +12,12 @@
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
 import { createR2Put, signV4 } from "../lib/providers/gtfs/r2-put.js";
-import { createGtfsPut, gtfsStore, missingStoreEnv } from "../lib/providers/gtfs/store-put.js";
-import { GTFS_DEFAULT_BLOB_BASE } from "../lib/providers/gtfs/blob-fixtures.js";
+import { CRON_R2_LIMITS, createGtfsPut, gtfsStore, missingStoreEnv } from "../lib/providers/gtfs/store-put.js";
+import { GTFS_DEFAULT_BLOB_BASE, REFRESH_STATUS_BLOB_PATH } from "../lib/providers/gtfs/blob-fixtures.js";
+import { runGtfsRefresh, STANDALONE, SHARED_GROUPS } from "../lib/gtfs-refresh.js";
 import { copySnapshots, listObjects, listSnapshotCities } from "../scripts/copy-gtfs-blob-to-r2.mjs";
 
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -194,7 +196,99 @@ const secrets = [env.R2_ACCOUNT_ID, env.R2_ACCESS_KEY_ID, env.R2_SECRET_ACCESS_K
   assert.deepEqual(missingStoreEnv({ GTFS_STORE: "both", ...env }), ["BLOB_READ_WRITE_TOKEN"]);
 }
 
-// 5. The copy: object list from code, and it goes red on a mismatch.
+// 5. A stuck R2 (a fetch that never settles and ignores its abort signal).
+{
+  const stuck = () => {
+    const calls = [];
+    return { calls, fetchImpl: (url, init) => (calls.push({ url, signal: init.signal }), new Promise(() => {})) };
+  };
+  // Fails, instead of hanging the suite, if a timeout is ever removed.
+  const within = async (ms, promise) => {
+    let timer;
+    const guard = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new assert.AssertionError({ message: `still pending after ${ms}ms` })), ms);
+    });
+    try {
+      return await Promise.race([promise, guard]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const rejection = (promise) =>
+    within(2000, promise).then(
+      () => assert.fail("expected the upload to reject"),
+      (error) => (assert.notEqual(error.code, "ERR_ASSERTION", error.message), error)
+    );
+  const noSleep = async () => {};
+
+  const one = stuck();
+  const put = createR2Put({ env, fetchImpl: one.fetchImpl, sleep: noSleep, timeoutMs: 20 });
+  const error = await rejection(put("gtfs/a.zip", "x"));
+  assert.match(error.message, /gtfs\/a\.zip failed: request failed \(TimeoutError after 20ms\)/);
+  assert.equal(one.calls.length, 3, "a timeout is retried");
+  assert.ok(one.calls.every((c) => c.signal.aborted), "each timed-out request is aborted");
+
+  // The budget covers every upload made by one instance; the status record keeps a small allowance.
+  const two = stuck();
+  // A frozen clock, so each timed-out request costs exactly its limit.
+  const budgeted = createR2Put({ env, fetchImpl: two.fetchImpl, sleep: noSleep, clock: () => 0, timeoutMs: 40, budgetMs: 60, statusFloorMs: 10 });
+  const failed = async (key) => (await rejection(budgeted(key, "x"))).message;
+  assert.match(await failed("gtfs/a.zip"), /TimeoutError after 40ms/);
+  assert.equal(two.calls.length, 1, "no retry without budget for the wait");
+  assert.match(await failed("gtfs/b.zip"), /TimeoutError after 20ms/, "the next upload gets only what is left");
+  assert.match(await failed("gtfs/c.zip"), /time budget of 60ms for this run is used up/);
+  assert.equal(two.calls.length, 2, "no request once the budget is used up");
+  assert.match(await failed(REFRESH_STATUS_BLOB_PATH), /TimeoutError after 10ms/);
+  assert.equal(two.calls.length, 3, "the status record still gets one attempt");
+
+  // The cron's numbers fit inside api/health.js's maxDuration with room for the Blob writes.
+  const statusWrites = 1 + STANDALONE.length + SHARED_GROUPS.flatMap((g) => g.cities).length;
+  const worstMs = CRON_R2_LIMITS.budgetMs + statusWrites * CRON_R2_LIMITS.statusFloorMs;
+  const maxDurationMs = 1000 * JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")).functions["api/health.js"].maxDuration;
+  assert.ok(worstMs <= maxDurationMs / 3, `cron R2 worst case ${worstMs}ms is too close to ${maxDurationMs}ms`);
+  assert.ok(CRON_R2_LIMITS.timeoutMs < CRON_R2_LIMITS.budgetMs);
+  assert.match(readFileSync(new URL("../api/health.js", import.meta.url), "utf8"), /r2Limits: CRON_R2_LIMITS/);
+
+  // createGtfsPut applies the limits it is given.
+  const three = stuck();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = three.fetchImpl;
+  try {
+    const limited = createGtfsPut({
+      blobPut: async () => assert.fail("Blob must not be written"),
+      env: { ...env, GTFS_STORE: "both" },
+      r2Limits: { timeoutMs: 20, budgetMs: 20 },
+    });
+    assert.match((await rejection(limited("gtfs/a.zip", "x"))).message, /TimeoutError after 20ms/);
+    assert.match(limited.r2Error, /write to r2 store failed/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
+  // A whole refresh run: it fails with a clear error, and the status record still reaches Blob.
+  const blobWrites = [];
+  const runPut = createGtfsPut({
+    env: { ...env, GTFS_STORE: "both" },
+    blobPut: async (pathname, body) => (blobWrites.push({ pathname, body }), { url: pathname }),
+    r2Put: createR2Put({ env, fetchImpl: stuck().fetchImpl, sleep: noSleep, timeoutMs: 20, budgetMs: 40, statusFloorMs: 10 }),
+  });
+  const saved = [STANDALONE.splice(0), SHARED_GROUPS.splice(0)];
+  const originalError = console.error;
+  console.error = () => {};
+  let report;
+  try {
+    report = await within(2000, runGtfsRefresh({ putImpl: runPut }));
+  } finally {
+    console.error = originalError;
+    STANDALONE.push(...saved[0]);
+    SHARED_GROUPS.push(...saved[1]);
+  }
+  assert.equal(report.ok, false, "a stuck R2 fails the run");
+  assert.match(report.storeError, /_refresh-status\.json.*TimeoutError/);
+  assert.deepEqual(blobWrites.map((w) => w.pathname), [REFRESH_STATUS_BLOB_PATH]);
+}
+
+// 6. The copy: object list from code, and it goes red on a mismatch.
 {
   const cities = listSnapshotCities();
   for (const city of ["melbourne", "melbourne-vline", "sydney", "brisbane", "goteborg", "malmo"]) {
@@ -226,6 +320,19 @@ const secrets = [env.R2_ACCOUNT_ID, env.R2_ACCESS_KEY_ID, env.R2_SECRET_ACCESS_K
   const gap = await run({ sourceStatus: { "a.json": 404 } });
   assert.equal(gap.ok, true, "a missing manifest is reported, not fatal");
   assert.equal(gap.counts.missing, 1);
+  const noZip = await run({ sourceStatus: { "a.zip": 404 } });
+  assert.equal(noZip.ok, false, "a missing zip fails the run");
+  assert.deepEqual(noZip.missingZips, ["gtfs/a.zip"]);
+  // ...even when other zips were copied.
+  const two = listObjects(["a", "b"]);
+  const partial = await copySnapshots({
+    objects: two,
+    dryRun: true,
+    env,
+    fetchImpl: async (url) => new Response(null, { status: url.includes("/b.zip") ? 404 : 200 }),
+    log: () => {},
+  });
+  assert.equal(partial.ok, false, "one missing zip among several fails the run");
   assert.equal((await run({ sourceStatus: { "a.zip": 403 } })).ok, false, "a suspended store is not 'missing'");
 }
 

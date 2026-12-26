@@ -60,12 +60,14 @@ export default async function handler(req, res) {
   const cronSecret = process.env.CRON_SECRET;
   const authHeader = req.headers["authorization"];
   if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
-    const [{ put }, { runGtfsRefresh }, { createGtfsPut }] = await Promise.all([
+    const [{ put }, { runGtfsRefresh }, { createGtfsPut, CRON_R2_LIMITS }] = await Promise.all([
       import("@vercel/blob"),
       import("../lib/gtfs-refresh.js"),
       import("../lib/providers/gtfs/store-put.js"),
     ]);
-    const report = await runGtfsRefresh({ putImpl: createGtfsPut({ blobPut: put }) });
+    const report = await runGtfsRefresh({
+      putImpl: createGtfsPut({ blobPut: put, r2Limits: CRON_R2_LIMITS }),
+    });
     console.log("gtfs-refresh:", JSON.stringify(report));
     res.status(report.ok ? 200 : 500).json(report);
     return;
