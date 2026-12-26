@@ -95,6 +95,8 @@ const SMOKE_SCRIPTS = [
   "hand-published-snapshot-coverage-gate.mjs",
   "gtfs-local-snapshot-fixture-freshness.mjs",
   "gtfs-rt-zero-time-gate.mjs",
+  /** Offline: R2 SigV4 writer, GTFS_STORE selector, Blob-to-R2 copy (docs/jim-brief-gtfs-blob-to-r2.md). */
+  "gtfs-r2-put-gate.mjs",
   "widget-help-ios-steps.mjs",
   "planned-closure-empty-board.mjs",
   "vancouver-dogfood-gate.mjs",

@@ -23,6 +23,7 @@ import { readFileSync } from "fs";
 import { fileURLToPath, pathToFileURL } from "url";
 import { assertSnapshotResolvesCatalog } from "../lib/providers/gtfs/catalog-resolution.js";
 import { loadEnvLocal } from "../lib/load-env-local.js";
+import { createGtfsPut } from "../lib/providers/gtfs/store-put.js";
 import { parseCsv } from "../lib/providers/gtfs/csv.js";
 import { requireTrafiklabApiKey, trafiklabGtfsStaticUrl } from "../lib/providers/gtfs/auth.js";
 import { GOTEBORG_OPERATOR, GOTEBORG_ROUTE_TYPES } from "../lib/providers/goteborg.js";
@@ -165,7 +166,7 @@ export async function publishSnapshot({
   config = CITY_CONFIG[city],
   files,
   beforeBytes = 0,
-  putFn = put,
+  putFn = createGtfsPut({ blobPut: put }),
   catalogStations = catalogStationsFor(city),
 }) {
   const stripped = stripToConfig(files, config);

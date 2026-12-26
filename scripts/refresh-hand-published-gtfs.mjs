@@ -27,6 +27,7 @@ import { unzipSync } from "fflate";
 import { loadEnvLocal } from "../lib/load-env-local.js";
 import { parseCsv } from "../lib/providers/gtfs/csv.js";
 import { gtfsFixtureBlobUrl } from "../lib/providers/gtfs/blob-fixtures.js";
+import { createGtfsPut, missingStoreEnv } from "../lib/providers/gtfs/store-put.js";
 import {
   readManifest,
   writeManifest,
@@ -261,7 +262,7 @@ function runCommands(commands) {
   }
 }
 
-const putImpl = (pathname, body, opts) => put(pathname, body, opts);
+const putImpl = createGtfsPut({ blobPut: put });
 
 /** Seams for qa/refresh-process-unit-gate.mjs: network-free stubs for the I/O processUnit does. */
 const defaultDeps = {
@@ -412,10 +413,11 @@ async function main() {
     }
   }
 
-  // BLOB_READ_WRITE_TOKEN is needed by every unit: without it nothing can run. Per-unit secrets
-  // (e.g. TRAFIKLAB_API_KEY) only fail/skip their own unit, never the others.
-  if (!process.env.BLOB_READ_WRITE_TOKEN && !dryRun) {
-    console.error("::error::Missing required secret(s): BLOB_READ_WRITE_TOKEN. Add it as a GitHub Actions secret on this repo.");
+  // The store's secrets (GTFS_STORE) are needed by every unit: without them nothing can run.
+  // Per-unit secrets (e.g. TRAFIKLAB_API_KEY) only fail/skip their own unit, never the others.
+  const missingStore = missingStoreEnv();
+  if (missingStore.length && !dryRun) {
+    console.error(`::error::Missing required secret(s): ${missingStore.join(", ")}. Add them as GitHub Actions secrets on this repo.`);
     process.exit(1);
   }
 

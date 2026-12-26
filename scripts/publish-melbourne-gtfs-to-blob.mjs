@@ -15,15 +15,18 @@
 import { put } from "@vercel/blob";
 import { zipSync } from "fflate";
 import { loadEnvLocal } from "../lib/load-env-local.js";
+import { createGtfsPut } from "../lib/providers/gtfs/store-put.js";
 import { buildMelbourneSnapshots, resolveOuterZipBytes } from "./trim-melbourne-gtfs.mjs";
 
 loadEnvLocal();
+
+const putImpl = createGtfsPut({ blobPut: put });
 
 async function main() {
   const snapshots = buildMelbourneSnapshots(await resolveOuterZipBytes(process.argv[2]));
   for (const [city, { files, beforeBytes }] of Object.entries(snapshots)) {
     const zipped = zipSync(files, { level: 6 });
-    const blob = await put(`gtfs/${city}.zip`, Buffer.from(zipped), {
+    const blob = await putImpl(`gtfs/${city}.zip`, Buffer.from(zipped), {
       access: "public",
       allowOverwrite: true,
       contentType: "application/zip",
