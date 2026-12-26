@@ -35,6 +35,16 @@ Proportionate for an indie Capacitor app + Vercel `/api` → Transperth. Not ent
 
 ---
 
+## Vercel function region
+
+The whole project runs in **`syd1`** (Sydney), set by the top-level `"regions"` in `vercel.json`
+(`docs/jim-brief-vercel-project-region-syd1.md`). Two reasons: the Hobby plan allows functions in a
+single region only, and Canberra's GTFS host blocks US servers (Cloudflare 403), so the daily
+refresh must run from Australia. Trade-off: riders and agencies outside Australia get slower
+responses than they did from `iad1`. `qa/vercel-health-region-gate.mjs` holds this.
+
+---
+
 ## Uptime
 
 Three monitors on **UptimeRobot** (free tier is fine). All hit production:
@@ -308,6 +318,7 @@ See `docs/support-reply-templates.md`.
 | 2026-09-10 | FB-64: `qa/prod-sweep.mjs` + hourly `prod-sweep.yml` monitor all 33 live cities (Perth still separately covered by UptimeRobot); corrected stale "Brisbane/Sydney planned" note — `docs/jim-brief-prod-sweep.md` |
 | 2026-09-10 | FB-64 fix-up (Mark QA FAIL on PR #355): station "empty" now requires every checked chip empty, not just the first; sampling prefers a derivable hub station; state persistence moved from a commit-to-master to Actions cache (no repo writes) — `docs/jim-brief-prod-sweep-fixups.md`, `docs/mark-note-prod-sweep.md` |
 | 2026-09-10 | FB-64 second fix-up: sweep was tripping our own `lib/api-rate-limit.js` on the same eight UK regions every run (repeatable, not flaky) — every request now paced under 60/minute, a 429 is classified as its own `throttled` outcome that can never count as a city finding or move a consecutive-failure counter, and `Retry-After` is honoured on one automatic retry; `lib/api-rate-limit.js` itself unchanged — `docs/jim-brief-prod-sweep-ratelimit.md` |
+| 2026-12-26 | All Vercel functions moved to `syd1` (Hobby single region, plus Canberra's block on US servers) — § Vercel function region |
 | 2026-12-26 | Snapshot storage: R2 writer, `GTFS_STORE` switch and copy workflow added; production stays on Vercel Blob until cutover (§ Snapshot storage) |
 | 2026-09-12 | Production sweep cut from hourly to every 6 hours (`7 */6 * * *`). Hourly would have cost ~3,600 GitHub Actions minutes/month — about twice the free allowance on its own — for a one-person app with no on-call, where 6 h vs 1 h detection latency changes nothing. September's actual burn was CI volume (193 runs), not the sweep (9 runs); Tim raised the Actions spending cap to unblock merges. Alert now ~18 h after a city starts erroring. |
 | 2026-08-13 | Sentry app integration verified; `docs/sentry-integration-now.md` for GitHub alert + Cursor automation |
