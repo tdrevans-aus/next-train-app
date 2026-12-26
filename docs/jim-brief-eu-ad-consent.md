@@ -1,5 +1,7 @@
 # Jim brief — EU/UK ad consent (UMP) before Play public (LB-09: D-01)
 
+> **Retired (December 2026).** Next Train no longer has ads or an ad-free purchase (`docs/jim-brief-remove-ads-and-purchase.md`). Kept for history only.
+
 **Mode: bug-fix / product mode** (CLAUDE.md "Bug-fix lane"). Authorises `web-sources/ads-native.mjs`,
 `public/ads-bundle.js`, `public/ads.js`, `public/index.html` (Menu entry only), `public/app.js` (wiring only),
 and `qa/`.

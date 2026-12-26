@@ -3,7 +3,6 @@
   --font: "Figtree", "Segoe UI", system-ui, sans-serif;
   --safe-top: max(env(safe-area-inset-top, 0px), 1.1rem);
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), 1rem);
-  --ad-scroll-padding: 8.25rem;
   --radius: 1.15rem;
 }
 
@@ -166,21 +165,6 @@ body {
   flex-direction: column;
   gap: inherit;
   padding-bottom: calc(var(--safe-bottom) + 1rem);
-}
-
-/* Native banner overlays the WebView — reserve scroll room below train meta */
-body.native-ad-banner .app-body {
-  padding-bottom: calc(var(--safe-bottom) + var(--ad-scroll-padding));
-}
-
-/* iOS shows the banner at margin: 0 (right above the safe area), not
-   Android's margin: 72 — it needs much less bottom clearance, and the
-   fuller Android value left page content peeking out below the banner
-   (docs/jim-brief-ios-remove-ad-free-purchase.md, Part B). Overriding the
-   custom property here flows through every --ad-scroll-padding consumer
-   (app body, static pages, dialogs) without duplicating each selector. */
-body.native-ad-banner-ios {
-  --ad-scroll-padding: 4.5rem;
 }
 
 @media (max-height: 760px) {

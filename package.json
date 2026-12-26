@@ -1,6 +1,6 @@
 {
   "name": "next-train-app",
-  "version": "3.0.5",
+  "version": "3.1.0",
   "description": "Shows when to leave for your next train",
   "type": "module",
   "engines": {
@@ -12,14 +12,12 @@
     "start": "node dev-server.js",
     "dev": "node dev-server.js",
     "vercel:dev": "vercel dev",
-    "build:ads": "esbuild web-sources/ads-native.mjs --bundle --format=iife --global-name=NextTrainAdsNative --outfile=public/ads-bundle.js --platform=browser --external:@capacitor/core",
-    "build:ad-free": "esbuild web-sources/ad-free-native.mjs --bundle --format=iife --global-name=NextTrainAdFreeNative --outfile=public/ad-free-bundle.js --platform=browser --external:@capacitor/core",
     "build:train-times": "esbuild web-sources/train-times-client.mjs --bundle --format=iife --global-name=NextTrainTimes --outfile=public/train-times-bundle.js --platform=browser",
     "build:geo": "esbuild web-sources/geo-native.mjs --bundle --format=iife --global-name=NextTrainGeo --outfile=public/geo-bundle.js --platform=browser --external:@capacitor/core",
     "build:analytics": "esbuild web-sources/analytics-native.mjs --bundle --format=iife --global-name=NextTrainAnalyticsNative --outfile=public/analytics-bundle.js --platform=browser --external:@capacitor/core",
     "export:icon": "node store-assets/export-locked-icon.mjs",
-    "cap:sync": "node scripts/write-city-directions.mjs && node scripts/write-city-manifest.mjs && node scripts/write-coverage-notes.mjs && npm run build:ads && npm run build:ad-free && npm run build:train-times && npm run build:geo && npm run build:analytics && npx cap sync android && node scripts/prune-ship-assets.mjs",
-    "cap:sync:ios": "node scripts/write-city-directions.mjs && node scripts/write-city-manifest.mjs && node scripts/write-coverage-notes.mjs && npm run build:ads && npm run build:ad-free && npm run build:train-times && npm run build:geo && npm run build:analytics && npx cap sync ios && node scripts/patch-ios-package-classlist.mjs && node scripts/prune-ship-assets.mjs",
+    "cap:sync": "node scripts/write-city-directions.mjs && node scripts/write-city-manifest.mjs && node scripts/write-coverage-notes.mjs && npm run build:train-times && npm run build:geo && npm run build:analytics && npx cap sync android && node scripts/prune-ship-assets.mjs",
+    "cap:sync:ios": "node scripts/write-city-directions.mjs && node scripts/write-city-manifest.mjs && node scripts/write-coverage-notes.mjs && npm run build:train-times && npm run build:geo && npm run build:analytics && npx cap sync ios && node scripts/patch-ios-package-classlist.mjs && node scripts/prune-ship-assets.mjs",
     "cap:open": "set \"CAPACITOR_ANDROID_STUDIO_PATH=C:\\Program Files\\Android\\Android Studio1\\bin\\studio64.exe\" && npx cap open android",
     "cap:open:ios": "npx cap open ios",
     "test:smoke": "node qa/run-all.mjs --smoke",
@@ -86,13 +84,11 @@
     "postinstall": "patch-package"
   },
   "dependencies": {
-    "@capacitor-community/admob": "^8.0.0",
     "@capacitor/android": "^8.5.0",
     "@capacitor/cli": "^8.5.0",
     "@capacitor/core": "^8.5.0",
     "@capacitor/geolocation": "^8.2.1",
     "@capacitor/ios": "^8.5.0",
-    "@capgo/native-purchases": "^8.6.5",
     "@sentry/browser": "10.69.0",
     "@sentry/capacitor": "^4.3.0",
     "@vercel/blob": "^2.8.0",
@@ -103,6 +99,7 @@
   "devDependencies": {
     "esbuild": "^0.28.1",
     "patch-package": "^8.0.1",
-    "playwright": "^1.62.1"
+    "playwright": "^1.62.1",
+    "typescript": "~4.2.4"
   }
 }

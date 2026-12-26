@@ -629,8 +629,6 @@ function dismissTemplateRouteCoach() {
   deps.detailRemindControls?.classList.remove("template-wizard-highlight");
   syncTemplateWizardHighlight(0);
   syncTemplateWizardChrome();
-  // Same as onboarding: restore banner after rare coach overlays.
-  void window.NextTrainAds?.reload?.();
 }
 
 function advanceTemplateWizard() {
@@ -691,8 +689,6 @@ function showTemplateRouteCoach({
   showSettingsDetailView();
   renderTemplateWizardStep();
   templateRouteCoach.hidden = false;
-  // Native AdMob sits above the WebView — hide while the setup wizard is up.
-  void window.NextTrainAds?.hideNativeBanner?.({ force: true });
   syncTemplateWizardChrome();
   window.requestAnimationFrame(() => syncTemplateWizardCoachPosition());
 }

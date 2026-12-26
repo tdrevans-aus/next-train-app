@@ -20,11 +20,11 @@ Vercel deploy.
 | Personal info → Email address | **Yes, optional** — collected only if a user types one into Menu → Send feedback, to reply to them. Not shared, not used for ads, not linked to any account (there is none). |
 | Crash logs | **Yes** — Sentry (US-hosted third-party processor). Collected for app stability; not shared for advertising or personalisation; not linked to an identity; **cannot be deleted on request** (no account, no way to tie a report back to a person). |
 | Diagnostics | **Yes** — same Sentry collection: device/OS info, app version, session data, and breadcrumbs including station + direction from automatic API-request logging. |
-| Financial info | Purchases via **Google Play**; we don't collect card numbers |
+| Financial info | **No** — nothing is sold in the app (3.1.0 onwards) |
 | Photos / contacts / SMS | **No** |
-| App activity / Device or other IDs | Follow Google's AdMob questionnaire guidance. In the **EEA/UK, ads (and any associated ad-related data collection) only run after the user consents via the UMP form** (Menu → Privacy options lets them withdraw consent at any time). Outside the EEA/UK, behaviour is unchanged. |
+| Advertising ID | **No** — no ads, and the `AD_ID` permission is removed from the manifest (3.1.0 onwards) |
 | Notifications | Local leave reminders — on-device; not server push marketing |
-| Data shared with third parties | **AdMob / Google** for ads (when not ad-free; EEA/UK gated on consent); **Sentry** for crash diagnostics (US); **Formspree** relays the feedback form to our inbox; live times relayed through our API to the relevant operator (TfNSW, TfL, National Rail, Trafiklab, Digitransit, Entur and others — station/direction, not identity). |
+| Data shared with third parties | **Sentry** for crash diagnostics (US); **Formspree** relays the feedback form to our inbox; live times relayed through our API to the relevant operator (TfNSW, TfL, National Rail, Trafiklab, Digitransit, Entur and others — station/direction, not identity). |
 | Data encrypted in transit | **Yes** (HTTPS) |
 | Users can request deletion | Local: Clear all data / uninstall removes on-device data. No cloud account to delete. Crash reports and feedback emails aren't linked to an identity, so there's nothing to look up by user — email `EvansAppStudio@gmail.com` for anything specific. |
 | Kids | Target audience general; not directed at children |
@@ -35,9 +35,9 @@ Vercel deploy.
 
 - [ ] Privacy policy URL pasted (HTTPS above)
 - [ ] App access: no restrictions / no login
-- [ ] Ads: yes (AdMob) unless every build is ad-free (it isn't); note EEA/UK UMP consent gate
+- [ ] Contains ads: **No**
 - [ ] Description reflects 33 regions (AU, UK, SE, FI, NO) — not Perth-only
-- [ ] Remove ads price shown as **A$7.99** (not A$3.99)
+- [ ] No in-app products active; no purchase wording in the description
 
 ---
 

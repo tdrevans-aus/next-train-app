@@ -67,12 +67,9 @@ async function newPhoneContext(browser, extra = {}) {
   });
 }
 
-/** Ad-free entitlement the app itself already understands (see
- * public/ad-free-purchase.js: AD_FREE_CACHE_KEY / isEntitled()). Setting it
- * before the app boots hides ad chrome without any test-mode flag. */
-async function seedAdFree(page) {
+/** Marks the first-run coaches as seen so they don't cover the frame. */
+async function seedCoachesSeen(page) {
   await page.evaluate(() => {
-    localStorage.setItem("nextTrainAdFreeCache", "1");
     localStorage.setItem("nextTrainOnboardingDone", "1");
     localStorage.setItem("nextTrainTemplateWizardSeen", "1");
   });
@@ -118,7 +115,7 @@ async function captureHeroAndDelay(browser) {
   const page = await context.newPage();
 
   await page.goto(`${PROD_BASE}/?reset=1`);
-  await seedAdFree(page);
+  await seedCoachesSeen(page);
   await page.evaluate(
     ({ station, direction, walkMinutes }) => {
       const jm = window.nextTrainJourneyModel;
@@ -207,7 +204,6 @@ async function captureHeroAndDelay(browser) {
     leaveTime: document.getElementById("leave-time")?.textContent?.trim() ?? "",
     leaveCountdown: document.getElementById("leave-countdown")?.textContent?.trim() ?? "",
     leaveCardVisible: !document.getElementById("leave-card")?.hidden,
-    adBanner: document.querySelector(".ad-slot, #ad-slot")?.hidden ?? "no-ad-slot-found",
   }));
 
   await screenshot(
@@ -215,8 +211,7 @@ async function captureHeroAndDelay(browser) {
     "01-hero-leave-by.png",
     `Perth journey ${PERTH_STATION} -> ${PERTH_DIRECTION}, ${PERTH_WALK_MINUTES}-min walk, target train ` +
       `${armed.displayTime ?? "(unarmed)"}. Leave-card visible=${heroState.leaveCardVisible}, ` +
-      `leave time "${heroState.leaveTime}", countdown "${heroState.leaveCountdown}". ` +
-      `Ad-free entitlement set via localStorage nextTrainAdFreeCache (adBanner hidden=${heroState.adBanner}).`
+      `leave time "${heroState.leaveTime}", countdown "${heroState.leaveCountdown}".`
   );
 
   await context.close();
@@ -231,7 +226,7 @@ async function captureNearMe(browser) {
   const page = await context.newPage();
 
   await page.goto(`${PROD_BASE}/?reset=1`);
-  await seedAdFree(page);
+  await seedCoachesSeen(page);
   await page.evaluate(async () => {
     await window.NextTrainCitySession.applyCity("uk-london-tfl", { persist: true, explicit: true });
   });
@@ -266,7 +261,7 @@ async function captureJourneysList(browser) {
   const page = await context.newPage();
 
   await page.goto(`${PROD_BASE}/?reset=1`);
-  await seedAdFree(page);
+  await seedCoachesSeen(page);
   await page.evaluate(
     ({ perthStation, perthDirection, londonStation, londonDirection }) => {
       const jm = window.nextTrainJourneyModel;
@@ -337,7 +332,7 @@ async function captureCoverage(browser) {
   const page = await context.newPage();
 
   await page.goto(`${PROD_BASE}/?reset=1`);
-  await seedAdFree(page);
+  await seedCoachesSeen(page);
   await page.reload();
   await page.waitForFunction(() => Boolean(window.NextTrainCitySession?.openRegionScreen), null, {
     timeout: 20000,

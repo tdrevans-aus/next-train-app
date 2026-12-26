@@ -32,7 +32,6 @@ public final class DeepLinkHelper {
       !"journey".equals(host) &&
       !"nearby".equals(host) &&
       !"home".equals(host) &&
-      !"paywall".equals(host) &&
       !"reminders".equals(host)
     ) {
       return;

@@ -41,15 +41,15 @@ const SMOKE_SCRIPTS = [
   "hub-printed-destination-render.mjs",
   "reminders-permission-gate.mjs",
   "template-wizard-coach-overlap.mjs",
-  "journey-detail-footer-above-ad.mjs",
+  "journey-detail-footer-layout.mjs",
   "detail-picker-dropdown-position.mjs",
-  "nearby-content-above-ad.mjs",
+  "nearby-long-board-scroll.mjs",
   "nearby-picker-late-sync-keeps-open.mjs",
   "nearby-manual-station-no-location.mjs",
   "nearby-pin-notify-label.mjs",
-  "static-page-above-ad.mjs",
+  "static-page-scroll.mjs",
   "store-links.mjs",
-  "dialog-above-ad.mjs",
+  "dialog-footer-layout.mjs",
   "onboarding-not-on-overlay.mjs",
   "onboarding-got-it-no-loop.mjs",
   "region-explicit-skips-wizard.mjs",
@@ -204,8 +204,6 @@ const SMOKE_SCRIPTS = [
   "prod-sweep-realtime-gate.mjs",
   "no-hardcoded-qa-port.mjs",
   "service-hours-helper.mjs",
-  "ad-consent-gate.mjs",
-  "ads-init-after-deferred-load.mjs",
   "feedback-abuse.mjs",
   "vercel-health-region-gate.mjs",
   "vercel-json-no-inert-memory-gate.mjs",
@@ -221,7 +219,8 @@ const SMOKE_SCRIPTS = [
   "bundled-city-directions.mjs",
   "no-self-terminus-gate.mjs",
   "lane-lock-shared-worktree.mjs",
-  "ios-no-ad-free.mjs",
+  /** docs/jim-brief-remove-ads-and-purchase.md */
+  "no-ads-no-purchase-gate.mjs",
   /** Registry-driven client — docs/jim-brief-registry-driven-client.md. */
   "registry-driven-client.mjs",
 ];
@@ -454,6 +453,8 @@ const OFFLINE_EXTRA_SCRIPTS = new Set([
    * docs/jim-brief-lane-lock-shared-worktrees.md, 20 Sep 2026.
    */
   "lane-lock-shared-worktree.mjs",
+  /** Reads shipped files only; no dev server, no network. */
+  "no-ads-no-purchase-gate.mjs",
 ]);
 const OFFLINE_CONCURRENCY = 6;
 

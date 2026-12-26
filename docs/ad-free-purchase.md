@@ -1,5 +1,7 @@
 # Design: Remove ads — one-time purchase
 
+> **Retired (December 2026).** Next Train no longer has ads or an ad-free purchase (`docs/jim-brief-remove-ads-and-purchase.md`). Kept for history only.
+
 **For:** Jim (implement) / Tim (product)  
 **Status:** **Shipped (Android IAP)** — web shows “available in the Android app” hint; no fake web checkout  
 **Product decision:** **A$7.99 AUD · one-time · forever** — not a subscription  

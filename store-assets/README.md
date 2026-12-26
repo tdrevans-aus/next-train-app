@@ -7,6 +7,6 @@
 | `captions.md` | Shot list + overlays for Tim’s **8–15 Sep** capture |
 | `frames/` | Drop raw device screenshots here (names in captions.md) |
 
-**Still waiting on Tim:** prod-like APK (`admobTestMode: false`) for final screenshot pixels.
+**Still waiting on Tim:** prod-like APK for final screenshot pixels.
 
 Sources to edit: `feature-graphic.html`, `icon-export.html`, then re-run the export script.

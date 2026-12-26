@@ -171,24 +171,14 @@ node qa/outside-hours-nearby.mjs
 3. **Expect (ideal):** Reuses existing row or blocks second morning — **one** “Morning into town” in the list.
 4. **Current known bug:** Two rows; saving the second shows overlap with **"Morning into town"** (06:00–09:00) — looks like self-overlap but is a duplicate journey. See `docs/jim-brief-duplicate-morning-template.md`.
 
-### 15. Remove ads (web vs Android)
+### 15. No ads, nothing to buy
 
-**Web (`localhost` / browser):**
+1. Open the app (web or native) and open **Menu**.
+2. **Expect:** no ad slot on the board, and no ad, purchase, restore or privacy-options entry in Menu.
 
-1. Open app with ads visible (placeholder or AdSense).
-2. Open **Menu**.
-3. **Expect:** **Remove ads** buy row **hidden**; hint **Ad-free is available in the Android app**. Link under ad slot **hidden**. Tapping a visible **Remove ads** control should not silently do nothing (if shown, should toast or open Menu).
+Automated: `node qa/no-ads-no-purchase-gate.mjs`.
 
-**Android (Play closed test / internal test — not sideloaded debug APK):**
-
-1. **Play Console:** one-time product `com.tdrevans.nexttrain.adfree` at **A$7.99**; your Google account on **License testing**.
-2. Install from the **Play** opt-in link (same track as the uploaded AAB).
-3. Open **Menu** → **Remove ads** → purchase sheet → **Remove ads** → Google Play sheet.
-4. **Expect:** Play purchase UI **or** a clear toast (never silent). Cancel → main screen usable (no stuck grey overlay).
-5. **Restore purchases** is on the purchase sheet (not duplicated in Menu while buying). After purchase, Menu shows **Ads removed**; **Restore** stays in Menu for re-sync.
-6. Sideloaded `debug` APK / emulator without Play: billing often unavailable — toast explains; use a Play test install to validate IAP.
-
-**After code change:** `npm run cap:sync` then upload a new AAB (or local debug only for UI; IAP needs Play).
+---
 
 ### 16. Button visibility (viewport regression)
 
@@ -317,7 +307,7 @@ Jim brief: `docs/jim-brief-widget-glance.md`
 1. Open **Menu**.
 2. **Expect:** Title **Menu** only — no Near me / My Journeys subtitle.
 3. **Expect:** **Widget** block (Android only) with **Add home screen widget** and **Widget appearance** underneath; hidden on web.
-4. **Expect:** Light divider, then **How it works**, ad-free block, **About**, **Privacy**.
+4. **Expect:** Light divider, then **How it works**, **About**, **Privacy**.
 5. **How it works** still explains Near me vs Journeys.
 
 Jim brief: `docs/jim-brief-menu-layout.md`
@@ -784,7 +774,7 @@ Complements §22 widget manual matrix — does not replace stale-face / clipping
 
 **Doc:** `docs/DEVICE-SMOKE.md`
 
-Run after every Play closed-test upload: **15 checks in ~30 min** on a **Play install** (not local debug APK). Covers cold start, journeys, widget face, IAP, reminders readout, outside-hours idle, version.
+Run after every Play closed-test upload: **15 checks in ~30 min** on a **Play install** (not local debug APK). Covers cold start, journeys, widget face, reminders readout, outside-hours idle, version.
 
 Reminder **notification delivery** on Play: schedule readout only (**11a**). For ~60s alarm proof use debug APK fast-test (**11b** / TESTING §19b).
 
@@ -865,7 +855,7 @@ Jim brief: `docs/jim-brief-commute-strip-notification.md`
 Jim brief: `docs/jim-brief-crash-analytics.md`
 
 1. Default build: `sentryDsn` empty in `site-config.json` → no Sentry init; `window.NextTrainAnalytics.isEnabled()` false.
-2. Paste release DSN into `site-config.json` → rebuild (`npm run cap:sync`) → cold start sends session to Sentry; events as breadcrumbs (`journey_saved`, `reminder_enabled`, `api_error_shown`, `iap_*`, `widget_pin_requested`).
+2. Paste release DSN into `site-config.json` → rebuild (`npm run cap:sync`) → cold start sends session to Sentry; events as breadcrumbs (`journey_saved`, `reminder_enabled`, `api_error_shown`, `widget_pin_requested`).
 3. **Debug only:** with DSN set, in WebView console run `await window.NextTrainAnalytics.testCrash()` → confirm event in Sentry (not on production user builds).
 
 ### 22. Brisbane provider probe (adapter only — not live)
@@ -966,17 +956,6 @@ Jim brief: `docs/jim-brief-melbourne-provider.md`
 5. Dev board: `GET /api/dev/board?city=melbourne&station=Flinders%20Street` with `ALLOW_CITY_PROBES=1` + PTV env; without keys → **503**.
 6. `/api/next-train?city=melbourne&station=…` still **501** on production paths.
 
-### 25. Founding Pro (widget + no ads)
-
-Jim brief: `docs/jim-brief-founding-pro.md` · design: `public/design/founding-pro.html`
-
-1. Menu **Try the widget** when no trial (`free_no_trial`); **Unlock Pro** after trial expiry.
-2. First widget add → founding claim or **30-day trial** sheet (non-blocking).
-3. Trial nudge (day **21–25**; firm at day 30) dismissible via **Not now** in Menu.
-4. After trial without purchase: widget shows **Widget paused** + **Unlock Pro** (not Updating/stale).
-5. Paywall: one-time, restore, benefits = widget + no ads.
-6. Free in-app leave-by still works with ads when trial expired.
-
 ### 45. Pin exclusivity & tab transitions (automated)
 
 Product rules: **`docs/pin-behavior.md`** (one global pin; tab transitions; hold semantics).
@@ -1137,9 +1116,7 @@ Run on **simulator** after Maestro passes; repeat on a **physical iPhone** befor
 | 3 | **My Journeys → Add journey → Custom** | Sheet opens; pick station + direction; **Save** |
 | 4 | Hero | Route + countdown (live API) |
 | 5 | Leave card | Leave-by line visible when journey configured |
-| 6 | **Menu → Remove ads** (or Pro) | Store sheet opens (sandbox on device) |
-| 7 | Ads | Banner loads (test AdMob in debug) |
-| 8 | Force-quit → reopen | Journey data persists |
+| 6 | Force-quit → reopen | Journey data persists |
 
 Sign-off: note simulator/device model + iOS version in `qa/latest.md`.
 
@@ -1214,17 +1191,6 @@ Jim brief: `docs/jim-brief-melbourne-provider.md`
 5. Dev board: `GET /api/dev/board?city=melbourne&station=Flinders%20Street` with `ALLOW_CITY_PROBES=1` + PTV env; without keys → **503**.
 6. `/api/next-train?city=melbourne&station=…` still **501** on production paths.
 
-### 25. Founding Pro (widget + no ads)
-
-Jim brief: `docs/jim-brief-founding-pro.md` · design: `public/design/founding-pro.html`
-
-1. Menu **Try the widget** when no trial (`free_no_trial`); **Unlock Pro** after trial expiry.
-2. First widget add → founding claim or **30-day trial** sheet (non-blocking).
-3. Trial nudge (day **21–25**; firm at day 30) dismissible via **Not now** in Menu.
-4. After trial without purchase: widget shows **Widget paused** + **Unlock Pro** (not Updating/stale).
-5. Paywall: one-time, restore, benefits = widget + no ads.
-6. Free in-app leave-by still works with ads when trial expired.
-
 ### 45. Pin exclusivity & tab transitions (automated)
 
 Product rules: **`docs/pin-behavior.md`** (one global pin; tab transitions; hold semantics).
@@ -1385,9 +1351,7 @@ Run on **simulator** after Maestro passes; repeat on a **physical iPhone** befor
 | 3 | **My Journeys → Add journey → Custom** | Sheet opens; pick station + direction; **Save** |
 | 4 | Hero | Route + countdown (live API) |
 | 5 | Leave card | Leave-by line visible when journey configured |
-| 6 | **Menu → Remove ads** (or Pro) | Store sheet opens (sandbox on device) |
-| 7 | Ads | Banner loads (test AdMob in debug) |
-| 8 | Force-quit → reopen | Journey data persists |
+| 6 | Force-quit → reopen | Journey data persists |
 
 Sign-off: note simulator/device model + iOS version in `qa/latest.md`.
 

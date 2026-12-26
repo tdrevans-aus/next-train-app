@@ -27,27 +27,6 @@ dialog.app-native-dialog[open] {
 }
 
 /*
- * Dock sheets above the banner only while the banner is actually reserved
- * (body.native-ad-banner). Dialogs force-hide the ad — do not leave a dead
- * grey band via body.native-app alone.
- */
-body.native-ad-banner dialog.help-dialog[open],
-body.native-ad-banner dialog.menu-dialog[open],
-body.native-ad-banner dialog.reminders-dialog[open],
-body.native-ad-banner dialog.feedback-dialog[open],
-body.native-ad-banner .help-dialog.app-native-dialog[open],
-body.native-ad-banner .menu-dialog.app-native-dialog[open],
-body.native-ad-banner .reminders-dialog.app-native-dialog[open],
-body.native-ad-banner .feedback-dialog.app-native-dialog[open] {
-  top: auto;
-  bottom: calc(var(--safe-bottom) + var(--ad-scroll-padding) + 0.35rem);
-  transform: translate(-50%, 0);
-  max-height: calc(
-    100dvh - env(safe-area-inset-top, 0px) - var(--safe-bottom) - var(--ad-scroll-padding) - 1rem
-  );
-}
-
-/*
  * Journey detail: content-sized sheet (top-aligned). Pinning top+bottom was
  * stretching the white form card and leaving a dead band above Cancel/Save.
  */
@@ -78,12 +57,6 @@ body.native-ad-banner .feedback-dialog.app-native-dialog[open] {
   border: none;
   box-shadow: none;
   overflow: hidden;
-}
-
-body.native-ad-banner .journeys-dialog.journeys-dialog--detail:not([hidden]) {
-  max-height: calc(
-    100dvh - env(safe-area-inset-top, 0px) - var(--safe-bottom) - var(--ad-scroll-padding) - 0.7rem
-  );
 }
 .help-dialog,
 .menu-dialog,

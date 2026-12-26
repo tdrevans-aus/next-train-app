@@ -138,26 +138,6 @@ public final class CommuteSchedulePreview {
     return snapshot;
   }
 
-  public static JSONObject widgetLockedSnapshot() throws Exception {
-    JSONObject snapshot = new JSONObject();
-    snapshot.put("widgetLocked", true);
-    snapshot.put("empty", false);
-    snapshot.put("journeyId", "pro");
-    snapshot.put("label", "NEXT TRAIN");
-    snapshot.put("primary", "Widget paused");
-    snapshot.put(
-      "trainClock",
-      "Your Pro trial ended. Unlock once to keep leave-by on your home screen."
-    );
-    snapshot.put("route", "Unlock Pro");
-    snapshot.put("secondary", "");
-    snapshot.put("updatedLine", "");
-    snapshot.put("stale", false);
-    snapshot.put("urgent", false);
-    snapshot.put("late", false);
-    return snapshot;
-  }
-
   /**
    * A fetch that produced no payload and no trip at all — either the very first fetch for a
    * newly pinned route, or every fetch since (an exception every time). {@code failedSinceMs}

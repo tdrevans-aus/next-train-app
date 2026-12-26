@@ -59,7 +59,7 @@ function launchDeepLinkOpensSpecificScreen(uri) {
   if (!target) {
     return false;
   }
-  return target.type === "journey" || target.type === "home" || target.type === "paywall" || target.type === "reminders";
+  return target.type === "journey" || target.type === "home" || target.type === "reminders";
 }
 
 async function peekWidgetLaunchDeepLink() {
@@ -103,10 +103,6 @@ function parseWidgetDeepLink(uri) {
     return { type: "home" };
   }
 
-  if (/^nexttrain:\/\/paywall\/?$/i.test(String(uri))) {
-    return { type: "paywall" };
-  }
-
   const match = String(uri).match(/^nexttrain:\/\/journey(\/.*)?$/i);
   if (!match) {
     return null;
@@ -137,16 +133,6 @@ async function handleWidgetDeepLink(uri) {
 
   if (target.type === "home") {
     await window.nextTrainApp?.openMainScreenFromWidget?.();
-    return;
-  }
-
-  if (target.type === "paywall") {
-    const openPaywall = () => window.NextTrainAdFree?.openRemoveAdsDialog?.();
-    openPaywall();
-    if (!document.getElementById("ad-free-dialog")?.open &&
-        !document.getElementById("ad-free-dialog")?.hasAttribute("open")) {
-      setTimeout(openPaywall, 250);
-    }
     return;
   }
 
@@ -1600,7 +1586,6 @@ function closeWidgetAppearanceSetup() {
   widgetSetupState.source = null;
   widgetSetupState.appWidgetId = null;
   notifyWidgetSetupOverlayActive(false);
-  window.NextTrainAds?.syncOverlaySuppression?.();
 }
 
 function openWidgetAppearanceSetup({ appWidgetId = null, source = "pin" } = {}) {
@@ -1630,7 +1615,6 @@ function openWidgetAppearanceSetup({ appWidgetId = null, source = "pin" } = {}) 
   setup.hidden = false;
   document.body.classList.add("widget-setup-active");
   notifyWidgetSetupOverlayActive(true);
-  window.NextTrainAds?.syncOverlaySuppression?.();
 }
 
 async function finishWidgetAppearanceSetup(ok = true) {

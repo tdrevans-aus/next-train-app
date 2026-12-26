@@ -118,8 +118,6 @@ const menuDialog = document.getElementById("menu-dialog");
 const menuAppVersionEl = document.getElementById("menu-app-version");
 const menuHelpBtn = document.getElementById("menu-help-btn");
 const menuFeedbackBtn = document.getElementById("menu-feedback-btn");
-const menuPrivacyOptionsBtn = document.getElementById("menu-privacy-options-btn");
-const menuPrivacyOptionsSep = document.getElementById("menu-privacy-options-sep");
 const settingsListView = document.getElementById("settings-list-view");
 const settingsDetailView = document.getElementById("settings-detail-view");
 const journeysDetailChrome = document.getElementById("journeys-detail-chrome");
@@ -629,10 +627,6 @@ function ensureDialogBackdrop(dialog) {
   return backdrop;
 }
 
-function notifyAdOverlaySuppression() {
-  window.NextTrainAds?.syncOverlaySuppression?.();
-}
-
 function isAppOverlayOpen() {
   const remindersDialog = document.getElementById("reminders-dialog");
   return (
@@ -671,10 +665,6 @@ function openAppDialog(dialog) {
 
   pauseOnboardingForOverlay();
   document.body.classList.add("app-dialog-open");
-  notifyAdOverlaySuppression();
-  if (isNativeApp()) {
-    void window.NextTrainAds?.hideNativeBanner?.({ force: true });
-  }
 
   if (isNativeApp()) {
     const backdrop = ensureDialogBackdrop(dialog);
@@ -717,7 +707,6 @@ function closeAppDialog(dialog) {
 
   if (!document.querySelector("dialog[open], .app-native-dialog[open]")) {
     document.body.classList.remove("app-dialog-open");
-    notifyAdOverlaySuppression();
     if (isNearbyModeActive() && isNearbyFaceReadyForOnboarding() && !hasCompletedOnboarding()) {
       maybeScheduleOnboarding();
     }
@@ -1302,7 +1291,6 @@ function hideOnboardingCoach() {
   routesChromeAction?.classList.remove("onboarding-highlight");
   journeysChromeAction?.classList.remove("onboarding-highlight");
   clearOnboardingCoachPosition();
-  notifyAdOverlaySuppression();
 }
 
 function isOnboardingCoachInteractable() {
@@ -1347,7 +1335,6 @@ function dismissStaleBlockingLayers() {
     document.querySelectorAll(".app-dialog-backdrop").forEach((backdrop) => {
       backdrop.hidden = true;
     });
-    notifyAdOverlaySuppression();
   }
 
   reconcileOnboardingOverlay();
@@ -1407,8 +1394,6 @@ function showOnboardingCoach(step) {
   routesChromeAction?.classList.toggle("onboarding-highlight", step === 2);
   journeysChromeAction?.classList.toggle("onboarding-highlight", step === 3);
   onboardingCoach.hidden = false;
-  // Native AdMob sits above the WebView — hide while bottom coaches are up.
-  void window.NextTrainAds?.hideNativeBanner?.({ force: true });
   window.requestAnimationFrame(() => {
     syncOnboardingCoachPosition();
     window.requestAnimationFrame(() => reconcileOnboardingOverlay());
@@ -2456,7 +2441,7 @@ function getWidgetSyncPluginForMaestro() {
 
 async function waitForWidgetSyncPlugin(maxMs = 8000) {
   const waitFn =
-    window.NextTrainScripts?.waitForCapacitor ?? window.NextTrainAdFreeNative?.waitForCapacitor;
+    window.NextTrainScripts?.waitForCapacitor;
   if (waitFn) {
     await waitFn(maxMs);
   } else {
@@ -6722,7 +6707,6 @@ function closeJourneysSheet() {
     !document.querySelector("dialog[open], .app-native-dialog[open]")
   ) {
     document.body.classList.remove("app-dialog-open");
-    notifyAdOverlaySuppression();
     if (isNearbyModeActive() && isNearbyFaceReadyForOnboarding() && !hasCompletedOnboarding()) {
       maybeScheduleOnboarding();
     }
@@ -6840,35 +6824,10 @@ async function refreshMenuAppVersionLabel() {
   }
 }
 
-/**
- * D-01 (docs/dwayne-security-review-play-3.0.0.md, docs/jim-brief-eu-ad-consent.md):
- * Google requires an ongoing way for a user to change ad consent. Shown only
- * when the AdMob UMP SDK says it's required (EEA/UK, not ad-free) — never on
- * web, never for AU-only users.
- */
-async function syncPrivacyOptionsMenuItem() {
-  if (!menuPrivacyOptionsBtn || !window.Capacitor?.isNativePlatform?.()) {
-    return;
-  }
-  let required = false;
-  try {
-    await window.NextTrainAds?.ensureNativeAdsBridge?.();
-    required = Boolean(await window.NextTrainAdsNative?.isPrivacyOptionsRequired?.());
-  } catch {
-    required = false;
-  }
-  menuPrivacyOptionsBtn.hidden = !required;
-  if (menuPrivacyOptionsSep) {
-    menuPrivacyOptionsSep.hidden = !required;
-  }
-}
-
 function openMenu() {
   dismissLeaveHint();
-  window.NextTrainAdFree?.renderMenuAdFree?.();
   window.nextTrainWidget?.refreshNativeWidgetMenuItems?.();
   void refreshMenuAppVersionLabel();
-  void syncPrivacyOptionsMenuItem();
   openAppDialog(menuDialog);
   menuBtn?.setAttribute("aria-expanded", "true");
   menuChromeAction?.classList.add("chrome-action--open");
@@ -6949,10 +6908,6 @@ function resetFeedbackForm() {
 async function openFeedbackDialog() {
   resetFeedbackForm();
   openAppDialog(feedbackDialog);
-  // Tear the banner out before focusing — keyboard + hideBanner makes AdMob jump to the top.
-  if (isNativeApp() && window.NextTrainAds?.hideNativeBanner) {
-    await window.NextTrainAds.hideNativeBanner({ force: true });
-  }
   window.requestAnimationFrame(() => {
     feedbackNoteInput?.focus?.({ preventScroll: true });
   });
@@ -7063,7 +7018,7 @@ function clearAllAppData() {
   const localKeysToRemove = [];
   for (let index = 0; index < localStorage.length; index += 1) {
     const key = localStorage.key(index);
-    if (key?.startsWith("nextTrain") && key !== "nextTrainAdFreeCache") {
+    if (key?.startsWith("nextTrain")) {
       localKeysToRemove.push(key);
     }
   }
@@ -7093,12 +7048,11 @@ function clearAllAppData() {
   renderJourneyListView();
   renderJourneySwitcher();
   applyJourneysMode({ coldStart: true });
-  window.NextTrainAdFree?.refreshEntitlement?.({ silent: true });
 }
 
 function handleClearAllData() {
   const confirmed = confirm(
-    "Clear all journeys and preferences? Purchases are kept. This cannot be undone."
+    "Clear all journeys and preferences? This cannot be undone."
   );
   if (!confirmed) {
     return;
@@ -7279,15 +7233,6 @@ feedbackDialog?.addEventListener("click", (event) => {
 feedbackDialog?.addEventListener("cancel", (event) => {
   event.preventDefault();
   closeFeedbackDialog();
-});
-menuPrivacyOptionsBtn?.addEventListener("click", async (event) => {
-  event.preventDefault();
-  try {
-    await window.NextTrainAds?.ensureNativeAdsBridge?.();
-    await window.NextTrainAdsNative?.showPrivacyOptionsForm?.();
-  } catch (error) {
-    console.warn("Could not open privacy options form", error);
-  }
 });
 menuHelpBtn?.addEventListener("click", () => {
   helpOpenedFromMenu = true;
@@ -7637,7 +7582,9 @@ async function init() {
     dogfoodOriginCache = await readDogfoodOrigin();
   }
 
+  // Entitlement/ad flags left by versions before 3.1.0.
   localStorage.removeItem("nextTrainAdsLoaded");
+  localStorage.removeItem("nextTrainAdFreeCache");
 
   const seedApplied = await applyMaestroTestSeedFromDeepLink();
   if (!seedApplied) {
@@ -7898,7 +7845,6 @@ function openJourneysDialogSync() {
   }
   dialog.hidden = false;
   document.body.classList.add("app-dialog-open");
-  notifyAdOverlaySuppression();
   void ensureDeferredModulesReady();
 }
 function syncJourneysDetailChrome() { return journeyDetail().syncJourneysDetailChrome(); }
@@ -7984,7 +7930,6 @@ function initJourneyDetailFromModule() {
     cityIdForStation,
     pauseOnboardingForOverlay,
     isJourneysDialogOpen,
-    notifyAdOverlaySuppression,
     isNearbyModeActive,
     isNearbyFaceReadyForOnboarding,
     hasCompletedOnboarding,

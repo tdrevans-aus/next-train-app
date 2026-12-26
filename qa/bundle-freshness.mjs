@@ -25,11 +25,10 @@
  * repo runs the QA suite from git worktrees at varying depths under `.claude/worktrees/<agent>/`
  * as well as from the main checkout, so the same bundle rebuilt from two different worktrees can
  * legitimately differ only in how many `../` segments prefix `node_modules/...` — e.g.
- * `node_modules/@capacitor-community/admob/...` vs `../../../node_modules/@capacitor-community/
- * admob/...`. Both are correct builds of the same source; only the depth of the invoking directory
+ * `node_modules/@sentry/capacitor/...` vs `../../../node_modules/@sentry/capacitor/...`. Both are correct builds of the same source; only the depth of the invoking directory
  * differs. `normalizeForComparison` below collapses any run of `(../)+node_modules` down to a
  * bare `node_modules` (and normalizes `\` to `/`) before comparing, which was verified by hand to
- * make an ads-bundle rebuild from a nested worktree match the one committed from the main
+ * make an analytics-bundle rebuild from a nested worktree match the one committed from the main
  * checkout. This does not weaken the check for the defect this gate exists to catch — a bundle
  * that is stale relative to its `lib/`-sourced logic (the London Overground incident) differs in
  * the actual code, not just in comment path depth, so it still fails after normalization.
@@ -68,20 +67,6 @@ function fail(message) {
 // Mirrors the `build:*` scripts in package.json exactly. Add a new entry here whenever a new
 // `build:*` esbuild script is added, or this gate silently stops covering it.
 const BUNDLES = [
-  {
-    name: "build:ads",
-    entry: "web-sources/ads-native.mjs",
-    outfile: "public/ads-bundle.js",
-    globalName: "NextTrainAdsNative",
-    external: ["@capacitor/core"],
-  },
-  {
-    name: "build:ad-free",
-    entry: "web-sources/ad-free-native.mjs",
-    outfile: "public/ad-free-bundle.js",
-    globalName: "NextTrainAdFreeNative",
-    external: ["@capacitor/core"],
-  },
   {
     name: "build:train-times",
     entry: "web-sources/train-times-client.mjs",

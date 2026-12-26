@@ -210,10 +210,6 @@ public final class CommuteSchedule {
     }
   }
 
-  public static JSONObject widgetLockedSnapshot() throws Exception {
-    return CommuteSchedulePreview.widgetLockedSnapshot();
-  }
-
   public static JSONObject repaintSnapshot(JSONObject cached) throws Exception {
     return CommuteScheduleSnapshot.repaintSnapshot(cached);
   }

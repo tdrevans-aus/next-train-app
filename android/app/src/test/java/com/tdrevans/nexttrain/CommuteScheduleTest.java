@@ -11,24 +11,6 @@ import org.junit.Test;
 public class CommuteScheduleTest {
 
   @Test
-  public void widgetLockedSnapshot_usesPausedCopy() throws Exception {
-    CommuteSchedule.Result result = new CommuteSchedule.Result();
-    result.widgetLocked = true;
-    result.empty = false;
-
-    JSONObject snapshot = CommuteSchedule.toWidgetSnapshot(result);
-
-    assertTrue(snapshot.optBoolean("widgetLocked"));
-    assertEquals("Widget paused", snapshot.optString("primary"));
-    assertEquals(
-      "Your Pro trial ended. Unlock once to keep leave-by on your home screen.",
-      snapshot.optString("trainClock")
-    );
-    assertEquals("Unlock Pro", snapshot.optString("route"));
-    assertFalse(snapshot.optBoolean("stale"));
-  }
-
-  @Test
   public void hasWidgetAccess_alwaysTrue() throws Exception {
     JSONObject settings = new JSONObject();
     settings.put(
