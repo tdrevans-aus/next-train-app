@@ -44,7 +44,7 @@ Mark each **PASS** / **FAIL** / **SKIP** with one line of notes.
 | **7** | 3 | **Widget matches app** | Pinned widget countdown ±1 min of app hero; scheduled clock plausible | §22 |
 | **8** | 1 | **Widget tap** | Tap widget → app foreground (no stuck “Updating…”) | §31, Maestro `widget-face` |
 | **9** | 2 | **Widget layout** | **2×1:** no clipped train clock or `Updated …` truncation | §22 regressions |
-| **10** | 2 | **Remove ads** | Menu **Remove ads** → Play sheet **or** clear toast; never silent no-op | §15 |
+| **10** | 2 | **No ads** | No ad on the board; Menu has no ad or purchase entry | §15 |
 | **11a** | 2 | **Reminder schedule readout** | Reminders on + permission granted → line like **Next: … · … train** (or honest empty state) | §17–19 |
 | **11b** | 3 | **Notification delivery** *(debug only)* | Fast-test path: notification ~60s after enable; tap opens journey — see below | §19 fast-test |
 | **12** | 2 | **Outside hours** *(if midday)* | No in-hours journey → **Near me** or widget **NEXT COMMUTE** preview, not stuck Fetching | §13c, §40 |
