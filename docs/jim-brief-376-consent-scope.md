@@ -1,5 +1,7 @@
 # Jim brief — PR #376: scope the ad-consent sentence to Android and iOS
 
+> **Retired (December 2026).** Next Train no longer has ads or an ad-free purchase (`docs/jim-brief-remove-ads-and-purchase.md`). Kept for history only.
+
 Mode: bug-fix / product. tim-review: yes (the PR already is). Lane lock: not required.
 Written 13 Sep 2026 after Mark's QA note on PR #376.
 

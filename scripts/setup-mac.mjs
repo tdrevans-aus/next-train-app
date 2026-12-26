@@ -18,9 +18,7 @@ const ROOT = path.resolve(__dirname, "..");
 
 const REQUIRED_NODE_MAJOR = 22;
 const SPM_PLUGIN_PATHS = [
-  "node_modules/@capacitor-community/admob",
   "node_modules/@capacitor/geolocation",
-  "node_modules/@capgo/native-purchases",
   "node_modules/@sentry/capacitor",
 ];
 

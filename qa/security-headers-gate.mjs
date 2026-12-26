@@ -6,7 +6,7 @@
  *      by path — a bare "/(.*)" rule would additively apply to /api/* too, which must stay
  *      untouched) sets the four hard headers: X-Content-Type-Options, X-Frame-Options,
  *      Referrer-Policy, and a Content-Security-Policy-Report-Only (report-only, not enforcing —
- *      the app loads Google Fonts, AdSense/AdMob and Sentry, and an enforcing CSP that breaks
+ *      the app loads Google Fonts and Sentry, and an enforcing CSP that breaks
  *      those on launch week is worse than none).
  *   2. Permissions-Policy denies camera/microphone/payment but keeps geolocation=(self) (Near me).
  *   3. the existing /api/(.*) rule does NOT set X-Frame-Options or any CSP header.
@@ -92,7 +92,7 @@ function run() {
   if (cspKey !== "Content-Security-Policy-Report-Only") {
     fail(
       `${cspKey} is an ENFORCING CSP — this must ship report-only first ` +
-        `(Content-Security-Policy-Report-Only) given AdSense/AdMob/Sentry/inline scripts`
+        `(Content-Security-Policy-Report-Only) given Sentry and inline scripts`
     );
   }
   const csp = headerByKey.get(cspKey) || "";

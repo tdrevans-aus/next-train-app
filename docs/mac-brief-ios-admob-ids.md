@@ -1,5 +1,7 @@
 # Brief for the Mac session — iOS: use iOS AdMob IDs (no ads on iOS)
 
+> **Retired (December 2026).** Next Train no longer has ads or an ad-free purchase (`docs/jim-brief-remove-ads-and-purchase.md`). Kept for history only.
+
 Written 2026-10-24 by the Windows controller session. Backlog: **FB-69**
 (`docs/feature-backlog.md`, Release section). Target: the first iOS build after 3.0.4 (30) is
 approved. Don't pull 30 from review for this (Tim's decision, 24 Oct).

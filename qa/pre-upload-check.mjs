@@ -14,7 +14,6 @@ const ROOT = path.resolve(__dirname, "..");
 
 const PRIVACY_URL = "https://next-train-app.vercel.app/privacy.html";
 const EXPECTED_APP_ID = "com.tdrevans.nexttrain";
-const EXPECTED_IAP = "com.tdrevans.nexttrain.adfree";
 const SYNC_HINT = "Run `npm run export:icon && npm run cap:sync` then re-run pre-upload.";
 
 function readBuildGradle() {
@@ -78,7 +77,6 @@ function readSiteConfig() {
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
   return {
     configPath,
-    adFreeProductId: config.adFreeProductId,
     appVersionCode: Number(config.appVersionCode),
     appVersion: config.appVersion,
   };
@@ -277,12 +275,6 @@ async function main() {
       Number.isFinite(site.appVersionCode) &&
       gradle.versionCode === site.appVersionCode,
     detail: `gradle ${gradle.versionCode} vs site-config ${site.appVersionCode}`,
-  });
-
-  results.push({
-    check: "IAP product id",
-    ok: site.adFreeProductId === EXPECTED_IAP,
-    detail: site.adFreeProductId,
   });
 
   results.push({

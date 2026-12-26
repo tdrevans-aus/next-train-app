@@ -2,7 +2,7 @@
 
 **For:** Tim (capture) · Simon (caption polish) · Ruth (sign-off)  
 **Brief:** `docs/simon-brief-play-creative.md`  
-**Build:** Production-like APK — `admobTestMode: false`, no debug overlays, no test banners.
+**Build:** Production-like APK — no debug overlays.
 
 ---
 
@@ -20,7 +20,6 @@ store-assets/
     04-journeys.png
     05-setup.png
     06-trust.png
-    07-remove-ads.png                   ← optional
     08-widget.png                       ← optional / Android differentiator
   captions.md                           ← this shot list + overlay lines
 ```
@@ -39,7 +38,6 @@ Play Console: upload portrait screenshots **≥1080** wide (device native is fin
 | `04-journeys.png` | My Journeys with **2 named** journeys | **Save the commute you repeat** |
 | `05-setup.png` | Journey detail: station + direction clean | **Set up once** |
 | `06-trust.png` | About / Unofficial honesty | **Unofficial · check station boards** |
-| `07-remove-ads.png` | Menu: Remove ads **A$7.99** | **Ads optional — pay once** |
 | `08-widget.png` | Home screen widget leave-by | **Leave-by on your home screen** |
 
 **Minimum if time-crunched:** 01, 02, 03, 04, 06 (+ 08 if widget looks good).
@@ -48,7 +46,6 @@ Play Console: upload portrait screenshots **≥1080** wide (device native is fin
 
 ## Capture rules
 
-- No test AdMob / placeholder ads  
 - No `?test=1` / fixture chrome  
 - Perth journey data that looks real (Edgewater / Warwick etc. OK)  
 - Don’t fake absurd leave-by numbers  

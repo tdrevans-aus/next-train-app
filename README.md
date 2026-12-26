@@ -54,42 +54,14 @@ There is no built-in default route — every user sets their own commute.
 - Uses unofficial Transperth live data — same source as the website.
 - Settings are stored on your phone/browser only, not on a server.
 
-## Advertising (Google AdSense)
+## No ads, nothing to buy
 
-The app includes an ad slot below the train details (not in the hero card), a one-time notice before ads load, and Privacy / About pages. The free version always shows ads; an ad-free upgrade is planned for later.
+Next Train is free and non-commercial: it has no ads and no in-app purchases, on any platform
+(`qa/no-ads-no-purchase-gate.mjs` keeps it that way).
 
-### Setup
+## Android app (Capacitor)
 
-1. Apply at [Google AdSense](https://www.google.com/adsense) with your deployed URL.
-2. Copy `config/site-config.example.json` values into `public/site-config.json`:
-   ```json
-   {
-     "adsenseClient": "ca-pub-XXXXXXXXXXXXXXXX",
-     "adsenseSlot": "XXXXXXXXXX"
-   }
-   ```
-3. Add your contact details on `public/about.html` before going live.
-4. Deploy. On first visit, users tap **Continue** and ads load.
-
-With empty `site-config.json` values, no ads or notice appear (fine for local dev).
-
-## Android app (Capacitor + AdMob)
-
-The Play Store build uses **Capacitor** to wrap the app and **Google AdMob** for ads (not AdSense).
-
-Ad IDs live in `public/site-config.json`:
-
-```json
-{
-  "admobAppId": "ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY",
-  "admobBannerId": "ca-app-pub-XXXXXXXXXXXXXXXX/ZZZZZZZZZZ",
-  "admobIosAppId": "ca-app-pub-XXXXXXXXXXXXXXXX~IIIIIIIIII",
-  "admobIosBannerId": "ca-app-pub-XXXXXXXXXXXXXXXX/JJJJJJJJJJ",
-  "admobTestMode": true
-}
-```
-
-Set `admobTestMode` to `false` before a production Play Store release.
+The Play Store build uses **Capacitor** to wrap the app.
 
 ### Build on your PC
 
@@ -105,8 +77,7 @@ In Android Studio: **Run** on a connected phone or emulator. The app loads the h
 
 ### First run
 
-1. Tap **Continue** on the ad notice to load a test banner at the bottom.
-2. Train times come from your live Vercel API.
+1. Train times come from your live Vercel API.
 
 ### Changing trains
 

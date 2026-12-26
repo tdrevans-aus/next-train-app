@@ -13,7 +13,6 @@ public class CommuteScheduleResult {
   public boolean stale;
   public boolean empty;
   public boolean nearbyFallback;
-  public boolean widgetLocked;
   public long refreshedAtMs;
   public String journeyId;
   public String route;

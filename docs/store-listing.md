@@ -52,7 +52,6 @@ Ruth’s hero: kitchen → leave-by with delay. Aim **6–8** frames; stores nee
 | 4 | Journeys | Journey list or switcher with 2 named journeys | Save the commute you repeat |
 | 5 | Setup simplicity | Add journey / station + direction (clean) | Set up once |
 | 6 | Trust | Small unofficial line or About snippet style | Unofficial · check station boards |
-| 7 | (Optional, **Play only**: iOS has no purchase) | Menu: Remove ads **A$7.99** one-time | Ads optional — pay once |
 | 8 | Widget | Home-screen widget (leave-in / leave-by), both platforms | Leave-by on your home screen |
 | 9 | Breadth (new 24 Nov 2026) | Country/region picker or a 3-board montage | 40+ cities, Perth to London to LA |
 
@@ -119,7 +118,7 @@ Historical note: Tim worried the label was wrong if Near me toggled to Journeys;
 - [x] Privacy + About HTTPS live (`next-train-app.vercel.app` — swap if custom domain later)  
 - [x] Contact email on About (`EvansAppStudio@gmail.com`)  
 - [ ] Screenshots from **production-like** build (not test ad placeholders if avoidable) — with Simon **8–15 Sep**  
-- [ ] Remove-ads IAP in Console = **A$7.99** one-time (matches listing)  
+- [ ] No in-app product active in Console; "Contains ads" off (3.1.0 onwards)  
 - [x] “Unofficial” visible in description  
 - [ ] App Access / login notes: no account required  
 

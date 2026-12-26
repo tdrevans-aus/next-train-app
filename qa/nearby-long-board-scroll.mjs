@@ -1,14 +1,14 @@
 /**
- * Regression: long Near me boards (many directions) must scroll clear of the ad zone.
- * Native AdMob banners overlay the WebView — body.native-ad-banner adds scroll padding.
+ * Layout regression: a long Near me board (many directions) must scroll all the way to its
+ * last rows, with nothing clipped below the scroll area.
  *
- * Usage: node qa/nearby-content-above-ad.mjs
+ * Usage: node qa/nearby-long-board-scroll.mjs
  */
 import { chromium } from "playwright";
 
 import { BASE } from "./helpers/dev-server.mjs";
 const VIEWPORT = { width: 390, height: 844 };
-const GAP_PX = 4;
+const TOLERANCE_PX = 1;
 const MANY_DIRECTIONS = [
   "Byford",
   "Claremont",
@@ -21,15 +21,6 @@ const MANY_DIRECTIONS = [
   "Armadale",
   "Perth",
 ];
-
-function rectsOverlap(a, b, gap = 0) {
-  return (
-    a.left < b.right - gap &&
-    a.right > b.left + gap &&
-    a.top < b.bottom - gap &&
-    a.bottom > b.top + gap
-  );
-}
 
 async function seedManyDirectionNearby(page) {
   await page.evaluate((directions) => {
@@ -91,35 +82,15 @@ async function seedManyDirectionNearby(page) {
   }, MANY_DIRECTIONS);
 }
 
-async function installNativeAdSimulator(page) {
-  await page.evaluate(() => {
-    document.body.classList.add("native-ad-banner");
-
-    let sim = document.getElementById("qa-native-ad-sim");
-    if (!sim) {
-      sim = document.createElement("div");
-      sim.id = "qa-native-ad-sim";
-      sim.setAttribute("aria-hidden", "true");
-      sim.textContent = "Test Ad";
-      sim.style.cssText =
-        "position:fixed;left:0;right:0;bottom:72px;height:60px;z-index:9999;" +
-        "background:#fff;border-top:1px solid #ccc;font-size:12px;" +
-        "display:flex;align-items:center;justify-content:center;pointer-events:none;";
-      document.body.appendChild(sim);
-    }
-  });
-}
-
-async function auditBottomContentAboveAd(page) {
-  return page.evaluate(({ gap }) => {
-    const sim = document.getElementById("qa-native-ad-sim");
+async function auditBottomContent(page) {
+  return page.evaluate(({ tolerance }) => {
     const appBody = document.querySelector(".app-body");
-    if (!sim || !appBody) {
-      return { ok: false, error: "missing simulator or app-body" };
+    if (!appBody) {
+      return { ok: false, error: "missing .app-body" };
     }
 
     appBody.scrollTop = appBody.scrollHeight;
-    const adRect = sim.getBoundingClientRect();
+    const limit = Math.min(appBody.getBoundingClientRect().bottom, window.innerHeight);
     const targets = [
       { id: "upcoming-departures-list", label: "Upcoming departures" },
       { id: "following-next", label: "Then row" },
@@ -128,6 +99,7 @@ async function auditBottomContentAboveAd(page) {
     ];
 
     const issues = [];
+    let checked = 0;
     for (const target of targets) {
       const el = document.getElementById(target.id);
       if (!el || el.hidden) {
@@ -137,29 +109,20 @@ async function auditBottomContentAboveAd(page) {
       if (rect.width < 1 || rect.height < 1) {
         continue;
       }
-      const overlap =
-        rect.left < adRect.right - gap &&
-        rect.right > adRect.left + gap &&
-        rect.top < adRect.bottom - gap &&
-        rect.bottom > adRect.top + gap;
-      if (overlap) {
-        issues.push({
-          label: target.label,
-          overflowBottom: Math.round(rect.bottom - adRect.top),
-        });
+      checked += 1;
+      if (rect.bottom > limit + tolerance) {
+        issues.push({ label: target.label, overflowBottom: Math.round(rect.bottom - limit) });
       }
     }
 
-    const padding = getComputedStyle(appBody).paddingBottom;
     return {
-      ok: issues.length === 0,
+      ok: checked > 0 && issues.length === 0,
+      checked,
       issues,
       scrollHeight: appBody.scrollHeight,
       clientHeight: appBody.clientHeight,
-      paddingBottom: padding,
-      nativeAdClass: document.body.classList.contains("native-ad-banner"),
     };
-  }, { gap: GAP_PX });
+  }, { tolerance: TOLERANCE_PX });
 }
 
 async function run() {
@@ -171,42 +134,21 @@ async function run() {
   await page.waitForTimeout(1500);
 
   await seedManyDirectionNearby(page);
-  await installNativeAdSimulator(page);
   await page.waitForTimeout(200);
 
-  const withPadding = await auditBottomContentAboveAd(page);
-
-  await page.evaluate(() => {
-    document.body.classList.remove("native-ad-banner");
-  });
-  await page.waitForTimeout(100);
-  const withoutPadding = await auditBottomContentAboveAd(page);
-
+  const result = await auditBottomContent(page);
   await browser.close();
 
-  if (withPadding.error) {
-    console.error("FAIL nearby-content-above-ad:", withPadding.error);
+  if (!result.ok) {
+    console.error("FAIL nearby-long-board-scroll");
+    console.error(JSON.stringify(result, null, 2));
     process.exit(1);
   }
 
-  if (!withPadding.ok) {
-    console.error("FAIL nearby-content-above-ad — content overlaps ad with padding fix");
-    console.error(JSON.stringify(withPadding, null, 2));
-    process.exit(1);
-  }
-
-  if (!withoutPadding.issues?.length) {
-    console.error(
-      "FAIL nearby-content-above-ad — expected overlap without native-ad-banner (regression guard)"
-    );
-    console.error(JSON.stringify(withoutPadding, null, 2));
-    process.exit(1);
-  }
-
-  console.log("PASS nearby-content-above-ad");
+  console.log("PASS nearby-long-board-scroll");
   console.log(
-    `  ${MANY_DIRECTIONS.length} directions; padding ${withPadding.paddingBottom}; ` +
-      `overlap without fix: ${withoutPadding.issues.map((i) => i.label).join(", ")}`
+    `  ${MANY_DIRECTIONS.length} directions; ${result.checked} bottom rows reachable ` +
+      `(scroll ${result.scrollHeight}px in ${result.clientHeight}px)`
   );
   process.exit(0);
 }

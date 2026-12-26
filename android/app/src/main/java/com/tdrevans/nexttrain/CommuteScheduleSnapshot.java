@@ -8,10 +8,6 @@ public final class CommuteScheduleSnapshot {
   private CommuteScheduleSnapshot() {}
 
   public static JSONObject toWidgetSnapshot(CommuteSchedule.Result result) throws Exception {
-    if (result.widgetLocked) {
-      return CommuteSchedulePreview.widgetLockedSnapshot();
-    }
-
     if (result.nearbyFallback) {
       return CommuteSchedulePreview.outsideHoursSnapshot(result.settings);
     }
@@ -178,8 +174,7 @@ public final class CommuteScheduleSnapshot {
       cached == null ||
       cached.optBoolean("empty", false) ||
       cached.optBoolean("nearbyFallback", false) ||
-      cached.optBoolean("outsideHoursIdle", false) ||
-      cached.optBoolean("widgetLocked", false)
+      cached.optBoolean("outsideHoursIdle", false)
     ) {
       return cached;
     }

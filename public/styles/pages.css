@@ -16,10 +16,6 @@ body:has(> main.page) {
   box-sizing: border-box;
 }
 
-body.native-ad-banner main.page {
-  padding-bottom: calc(var(--safe-bottom) + var(--ad-scroll-padding) + 1.5rem);
-}
-
 .page-back {
   color: var(--muted);
   text-decoration: none;

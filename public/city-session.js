@@ -654,7 +654,6 @@
     }
     setup.hidden = true;
     document.body.classList.remove("region-setup-active");
-    window.NextTrainAds?.syncOverlaySuppression?.();
   }
 
   function openRegionScreen() {
@@ -666,7 +665,6 @@
     syncRegionControls();
     setup.hidden = false;
     document.body.classList.add("region-setup-active");
-    window.NextTrainAds?.syncOverlaySuppression?.();
   }
 
   async function applyCity(city, { persist = true, explicit = false } = {}) {
