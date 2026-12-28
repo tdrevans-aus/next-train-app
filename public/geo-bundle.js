@@ -31,7 +31,7 @@ var NextTrainGeo = (() => {
   };
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-  // ../../../node_modules/@capacitor/geolocation/dist/esm/web.js
+  // node_modules/@capacitor/geolocation/dist/esm/web.js
   var web_exports = {};
   __export(web_exports, {
     Geolocation: () => Geolocation,
@@ -39,7 +39,7 @@ var NextTrainGeo = (() => {
   });
   var import_core, GeolocationWeb, Geolocation;
   var init_web = __esm({
-    "../../../node_modules/@capacitor/geolocation/dist/esm/web.js"() {
+    "node_modules/@capacitor/geolocation/dist/esm/web.js"() {
       import_core = __require("@capacitor/core");
       GeolocationWeb = class extends import_core.WebPlugin {
         constructor() {
@@ -140,13 +140,14 @@ var NextTrainGeo = (() => {
   __export(geo_native_exports, {
     ensureLocationPermission: () => ensureLocationPermission,
     getCurrentPosition: () => getCurrentPosition,
+    recoverStalledPermissionRequest: () => recoverStalledPermissionRequest,
     resetLocationPermissionCache: () => resetLocationPermissionCache
   });
 
-  // ../../../node_modules/@capacitor/geolocation/dist/esm/index.js
+  // node_modules/@capacitor/geolocation/dist/esm/index.js
   var import_core2 = __require("@capacitor/core");
 
-  // ../../../node_modules/@capacitor/synapse/dist/synapse.mjs
+  // node_modules/@capacitor/synapse/dist/synapse.mjs
   function s(t) {
     t.CapacitorUtils.Synapse = new Proxy(
       {},
@@ -193,7 +194,7 @@ var NextTrainGeo = (() => {
     typeof window > "u" || (window.CapacitorUtils = window.CapacitorUtils || {}, window.Capacitor !== void 0 && !t ? s(window) : window.cordova !== void 0 && u(window));
   }
 
-  // ../../../node_modules/@capacitor/geolocation/dist/esm/index.js
+  // node_modules/@capacitor/geolocation/dist/esm/index.js
   var Geolocation2 = (0, import_core2.registerPlugin)("Geolocation", {
     web: () => Promise.resolve().then(() => (init_web(), web_exports)).then((m) => new m.GeolocationWeb())
   });
@@ -218,17 +219,77 @@ var NextTrainGeo = (() => {
     }
     return "Location services are off. Turn on Location in your phone settings, then try Near me again \u2014 or choose a station below.";
   }
+  function aliasGranted(state) {
+    return state === "granted" || state === "limited";
+  }
   function permissionGranted(status) {
-    const location = status?.location ?? status?.coarseLocation;
-    return location === "granted" || location === "limited";
+    return aliasGranted(status?.location) || aliasGranted(status?.coarseLocation);
   }
   function permissionDenied(status) {
     const location = status?.location ?? status?.coarseLocation;
-    return location === "denied";
+    return location === "denied" && !permissionGranted(status);
   }
   var permissionPromise = null;
   function resetLocationPermissionCache() {
-    permissionPromise = null;
+  }
+  var PERMISSION_POLL_MS = 1e3;
+  function permissionAnswered(status, before) {
+    const changed = status?.location !== before?.location || status?.coarseLocation !== before?.coarseLocation;
+    return changed && (permissionGranted(status) || permissionDenied(status) || // Android's first "Don't allow".
+    status?.location === "prompt-with-rationale");
+  }
+  var PERMISSION_REASK_MIN_MS = 2e3;
+  var reaskStalledRequest = null;
+  function recoverStalledPermissionRequest() {
+    reaskStalledRequest?.();
+  }
+  function requestPermissionUntilAnswered(before) {
+    return new Promise((resolve, reject) => {
+      let done = false;
+      let timer = null;
+      let answeredReads = 0;
+      let baseline = before;
+      let latest = 0;
+      let askedAt = 0;
+      const finish = (settle, value) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        reaskStalledRequest = null;
+        settle(value);
+      };
+      const ask = () => {
+        const mine = ++latest;
+        askedAt = Date.now();
+        Geolocation2.requestPermissions({ permissions: ["location", "coarseLocation"] }).then(
+          (status) => mine === latest && finish(resolve, status),
+          (error) => mine === latest && finish(reject, error)
+        );
+      };
+      const poll = async () => {
+        let status = null;
+        try {
+          status = await Geolocation2.checkPermissions();
+        } catch (error) {
+          console.warn("[Geo] checkPermissions failed while waiting:", error);
+        }
+        if (done) return;
+        baseline = baseline ?? status;
+        answeredReads = status && permissionAnswered(status, baseline) ? answeredReads + 1 : 0;
+        if (answeredReads > 1) {
+          finish(resolve, status);
+          return;
+        }
+        timer = setTimeout(poll, PERMISSION_POLL_MS);
+      };
+      timer = setTimeout(poll, PERMISSION_POLL_MS);
+      reaskStalledRequest = () => {
+        if (Date.now() - askedAt < PERMISSION_REASK_MIN_MS) return;
+        console.log("[Geo] Near me tapped with a request still outstanding; asking again");
+        ask();
+      };
+      ask();
+    });
   }
   async function ensureLocationPermission() {
     if (permissionPromise) {
@@ -254,13 +315,7 @@ var NextTrainGeo = (() => {
       }
       try {
         console.log("[Geo] Requesting permissions...");
-        const requestPromise = Geolocation2.requestPermissions({
-          permissions: ["location", "coarseLocation"]
-        });
-        const timeoutPromise = new Promise((_, reject) => {
-          setTimeout(() => reject(new Error("Permission request timeout")), 15e3);
-        });
-        status = await Promise.race([requestPromise, timeoutPromise]);
+        status = await requestPermissionUntilAnswered(status);
         console.log("[Geo] requestPermissions result:", JSON.stringify(status));
       } catch (error) {
         console.warn("[Geo] requestPermissions failed:", error);
@@ -272,10 +327,6 @@ var NextTrainGeo = (() => {
         console.log("[Geo] Final check after delay:", JSON.stringify(status));
       }
       if (!permissionGranted(status)) {
-        if (status?.location === "prompt" || status?.coarseLocation === "prompt") {
-          console.log("[Geo] Status is still prompt, proceeding to getCurrentPosition anyway");
-          return { granted: false, status };
-        }
         console.log("[Geo] Final permission check failed:", JSON.stringify(status));
         const error = new Error(locationPermissionHelpMessage());
         error.code = 1;
@@ -456,7 +507,8 @@ var NextTrainGeo = (() => {
     });
   }
   async function getCurrentPosition(options = {}) {
-    await ensureLocationPermission();
+    const { status } = await ensureLocationPermission();
+    const approximateOnly = isAndroidNative() && !aliasGranted(status?.location);
     const timeout = options.timeout ?? (isIos() ? 8e3 : 5e3);
     const maximumAge = options.maximumAge ?? 6e4;
     const preferHighAccuracy = Boolean(options.enableHighAccuracy);
@@ -477,7 +529,9 @@ var NextTrainGeo = (() => {
     ];
     let lastError = null;
     try {
-      const fresh = readNativeAttempts(nativeAttempts);
+      const fresh = readNativeAttempts(
+        approximateOnly ? nativeAttempts.map((attempt) => ({ ...attempt, enableHighAccuracy: false })) : nativeAttempts
+      );
       if (isAndroidNative() && maximumAge === 0) {
         const quick = readNativeAttempts([
           {

@@ -3327,8 +3327,11 @@ async function applyNearbyManualStation(station) {
 
 
 function initNearbyListeners() {
-  nearbyBtn?.addEventListener("click", () => {
+  nearbyBtn?.addEventListener("click", (event) => {
     nearbyBtn?.classList.add("icon-btn--refreshing");
+    if (event.isTrusted) {
+      window.NextTrainGeo?.recoverStalledPermissionRequest?.();
+    }
     const refreshInPlace =
       isNearbyModeActive() && nearbySession
         ? locateNearbyInBackground({ forceFresh: true })

@@ -22,14 +22,21 @@ function locationServicesOffMessage() {
   return "Location services are off. Turn on Location in your phone settings, then try Near me again — or choose a station below.";
 }
 
+function aliasGranted(state) {
+  return state === "granted" || state === "limited";
+}
+
+/**
+ * Either alias is enough for Near me: an Android rider who chose Approximate has coarseLocation
+ * granted and location not. Asking again would open the "change to precise" prompt unasked.
+ */
 function permissionGranted(status) {
-  const location = status?.location ?? status?.coarseLocation;
-  return location === "granted" || location === "limited";
+  return aliasGranted(status?.location) || aliasGranted(status?.coarseLocation);
 }
 
 function permissionDenied(status) {
   const location = status?.location ?? status?.coarseLocation;
-  return location === "denied";
+  return location === "denied" && !permissionGranted(status);
 }
 
 /**
@@ -38,8 +45,98 @@ function permissionDenied(status) {
  */
 let permissionPromise = null;
 
-export function resetLocationPermissionCache() {
-  permissionPromise = null;
+/**
+ * ensureLocationPermission drops its own cache as soon as it settles, so there is never a stale
+ * answer to clear. Dropping an in-flight one (a foreground event, as the system prompt closes)
+ * would only let the next caller ask a second time.
+ */
+export function resetLocationPermissionCache() {}
+
+const PERMISSION_POLL_MS = 1000;
+
+/** Has the rider answered? Only a change from the state before we asked counts. */
+function permissionAnswered(status, before) {
+  const changed =
+    status?.location !== before?.location || status?.coarseLocation !== before?.coarseLocation;
+  return (
+    changed &&
+    (permissionGranted(status) ||
+      permissionDenied(status) ||
+      // Android's first "Don't allow".
+      status?.location === "prompt-with-rationale")
+  );
+}
+
+// A tap this soon after asking may have landed before the prompt was drawn.
+const PERMISSION_REASK_MIN_MS = 2000;
+let reaskStalledRequest = null;
+
+/**
+ * For a real tap on Near me only. The system prompt is modal, so a tap reaching the app means it
+ * is gone and a request still outstanding is never going to settle: ask again. Callers already
+ * waiting get the new request's answer. If a prompt were somehow still open, Android hands the
+ * empty result to the older, abandoned call, so no error comes of it.
+ */
+export function recoverStalledPermissionRequest() {
+  reaskStalledRequest?.();
+}
+
+/**
+ * docs/jim-brief-first-launch-location-prompt.md: wait for the rider, however long that takes.
+ * A second native request (or a position request, which asks for permission itself) while the
+ * prompt is open fails one of them on Android, so there is no deadline here. The plugin's
+ * promise has been seen not to settle, so checkPermissions is read alongside it: once the
+ * permission has been answered, and the plugin has had one more interval, stop waiting on it.
+ */
+function requestPermissionUntilAnswered(before) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    let timer = null;
+    let answeredReads = 0;
+    let baseline = before;
+    let latest = 0;
+    let askedAt = 0;
+    const finish = (settle, value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      reaskStalledRequest = null;
+      settle(value);
+    };
+    // Only the latest request's result counts.
+    const ask = () => {
+      const mine = ++latest;
+      askedAt = Date.now();
+      Geolocation.requestPermissions({ permissions: ["location", "coarseLocation"] }).then(
+        (status) => mine === latest && finish(resolve, status),
+        (error) => mine === latest && finish(reject, error)
+      );
+    };
+    const poll = async () => {
+      let status = null;
+      try {
+        status = await Geolocation.checkPermissions();
+      } catch (error) {
+        console.warn("[Geo] checkPermissions failed while waiting:", error);
+      }
+      if (done) return;
+      // The check before asking failed: the first good read stands in for it.
+      baseline = baseline ?? status;
+      answeredReads = status && permissionAnswered(status, baseline) ? answeredReads + 1 : 0;
+      if (answeredReads > 1) {
+        finish(resolve, status);
+        return;
+      }
+      timer = setTimeout(poll, PERMISSION_POLL_MS);
+    };
+    timer = setTimeout(poll, PERMISSION_POLL_MS);
+    reaskStalledRequest = () => {
+      if (Date.now() - askedAt < PERMISSION_REASK_MIN_MS) return;
+      console.log("[Geo] Near me tapped with a request still outstanding; asking again");
+      ask();
+    };
+    ask();
+  });
 }
 
 export async function ensureLocationPermission() {
@@ -70,13 +167,7 @@ export async function ensureLocationPermission() {
 
     try {
       console.log("[Geo] Requesting permissions...");
-      const requestPromise = Geolocation.requestPermissions({
-        permissions: ["location", "coarseLocation"],
-      });
-      const timeoutPromise = new Promise((_, reject) => {
-        setTimeout(() => reject(new Error("Permission request timeout")), 15000);
-      });
-      status = await Promise.race([requestPromise, timeoutPromise]);
+      status = await requestPermissionUntilAnswered(status);
       console.log("[Geo] requestPermissions result:", JSON.stringify(status));
     } catch (error) {
       console.warn("[Geo] requestPermissions failed:", error);
@@ -89,12 +180,9 @@ export async function ensureLocationPermission() {
       console.log("[Geo] Final check after delay:", JSON.stringify(status));
     }
 
+    // Still "prompt" here means the request ended without a grant. Never fall through to
+    // getCurrentPosition: it would open the prompt again under a running position deadline.
     if (!permissionGranted(status)) {
-      if (status?.location === "prompt" || status?.coarseLocation === "prompt") {
-        console.log("[Geo] Status is still prompt, proceeding to getCurrentPosition anyway");
-        return { granted: false, status };
-      }
-
       console.log("[Geo] Final permission check failed:", JSON.stringify(status));
       const error = new Error(locationPermissionHelpMessage());
       error.code = 1;
@@ -339,7 +427,9 @@ function firstFulfilled(promises) {
 }
 
 export async function getCurrentPosition(options = {}) {
-  await ensureLocationPermission();
+  const { status } = await ensureLocationPermission();
+  // Android approximate-only: a high-accuracy request makes the plugin ask for Precise.
+  const approximateOnly = isAndroidNative() && !aliasGranted(status?.location);
 
   const timeout = options.timeout ?? (isIos() ? 8000 : 5000);
   const maximumAge = options.maximumAge ?? 60000;
@@ -370,7 +460,11 @@ export async function getCurrentPosition(options = {}) {
 
   let lastError = null;
   try {
-    const fresh = readNativeAttempts(nativeAttempts);
+    const fresh = readNativeAttempts(
+      approximateOnly
+        ? nativeAttempts.map((attempt) => ({ ...attempt, enableHighAccuracy: false }))
+        : nativeAttempts
+    );
     // Only when the caller asked for maximumAge: 0 (open/resume). A caller that allows some
     // age (travel mode's 30 s relocate tick) gets exactly that age and no wider: a 2-minute-old
     // cached fix must never beat the fresh one for a rider who is moving.
