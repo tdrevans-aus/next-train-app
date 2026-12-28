@@ -28,6 +28,27 @@ the Mac. The fix goes through a PR from the cloud session.
   keys, passwords or tokens into the repo or the chat.
 - Enough disk: about 30 GB free for Xcode and the derived data.
 
+### If this runs in a macOS virtual machine (for example a Claude session's Mac VM)
+
+Check these first, and stop and tell Tim if one fails:
+
+1. `xcodebuild -version` reports the current Xcode, and `df -h ~` shows the free space above.
+2. Signing. Apple ID sign-in can fail inside a macOS VM. Try Xcode → Settings → Accounts first.
+   If it won't sign in, use an **App Store Connect API key** instead. Tim creates it in App Store
+   Connect → Users and Access → Integrations (role: App Manager), then puts the `.p8` file on the VM
+   himself, outside the repo (for example `~/.appstoreconnect/private_keys/`). He gives the session
+   only the key ID and issuer ID. Then archive and upload with `xcodebuild archive ...
+   -allowProvisioningUpdates -authenticationKeyPath <p8> -authenticationKeyID <id>
+   -authenticationKeyIssuerID <issuer>`, and `xcodebuild -exportArchive` with an
+   `ExportOptions.plist` whose `method` is `app-store-connect` and `destination` is `upload`. Never
+   print, commit or copy the `.p8` contents. Delete it from the VM afterwards, and Tim revokes the
+   key once the upload is done.
+3. The VM can reach Apple's hosts (developer.apple.com, appstoreconnect.apple.com and the Swift
+   package hosts on github.com). A failed package resolve or upload with a network error means the
+   VM's network blocks them.
+4. Simulator. It may not start in a VM. If it doesn't, skip step 6's simulator checks, say so in the
+   report, and Tim does those checks on his own iPhone from the TestFlight build instead.
+
 ## Steps
 
 1. Clone or pull `tdrevans-aus/next-train-app` and check out `master` at `e7d8902` or later.
