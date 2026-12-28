@@ -38,8 +38,65 @@ function permissionDenied(status) {
  */
 let permissionPromise = null;
 
-export function resetLocationPermissionCache() {
-  permissionPromise = null;
+/**
+ * ensureLocationPermission drops its own cache as soon as it settles, so there is never a stale
+ * answer to clear. Dropping an in-flight one (a foreground event, as the system prompt closes)
+ * would only let the next caller ask a second time.
+ */
+export function resetLocationPermissionCache() {}
+
+const PERMISSION_POLL_MS = 1000;
+
+/** Has the rider answered? `before` is the location state from just before we asked. */
+function permissionAnswered(status, before) {
+  return (
+    permissionGranted(status) ||
+    status?.coarseLocation === "granted" ||
+    permissionDenied(status) ||
+    // Android's first "Don't allow".
+    (before === "prompt" && status?.location === "prompt-with-rationale")
+  );
+}
+
+/**
+ * docs/jim-brief-first-launch-location-prompt.md: wait for the rider, however long that takes.
+ * A second native request (or a position request, which asks for permission itself) while the
+ * prompt is open fails one of them on Android, so there is no deadline here. The plugin's
+ * promise has been seen not to settle, so checkPermissions is read alongside it: once the
+ * permission has been answered, and the plugin has had one more interval, stop waiting on it.
+ */
+function requestPermissionUntilAnswered(before) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    let timer = null;
+    let answeredReads = 0;
+    const finish = (settle, value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      settle(value);
+    };
+    const poll = async () => {
+      let status = null;
+      try {
+        status = await Geolocation.checkPermissions();
+      } catch (error) {
+        console.warn("[Geo] checkPermissions failed while waiting:", error);
+      }
+      if (done) return;
+      answeredReads = permissionAnswered(status, before) ? answeredReads + 1 : 0;
+      if (answeredReads > 1) {
+        finish(resolve, status);
+        return;
+      }
+      timer = setTimeout(poll, PERMISSION_POLL_MS);
+    };
+    timer = setTimeout(poll, PERMISSION_POLL_MS);
+    Geolocation.requestPermissions({ permissions: ["location", "coarseLocation"] }).then(
+      (status) => finish(resolve, status),
+      (error) => finish(reject, error)
+    );
+  });
 }
 
 export async function ensureLocationPermission() {
@@ -70,13 +127,7 @@ export async function ensureLocationPermission() {
 
     try {
       console.log("[Geo] Requesting permissions...");
-      const requestPromise = Geolocation.requestPermissions({
-        permissions: ["location", "coarseLocation"],
-      });
-      const timeoutPromise = new Promise((_, reject) => {
-        setTimeout(() => reject(new Error("Permission request timeout")), 15000);
-      });
-      status = await Promise.race([requestPromise, timeoutPromise]);
+      status = await requestPermissionUntilAnswered(status?.location ?? status?.coarseLocation);
       console.log("[Geo] requestPermissions result:", JSON.stringify(status));
     } catch (error) {
       console.warn("[Geo] requestPermissions failed:", error);
@@ -89,12 +140,9 @@ export async function ensureLocationPermission() {
       console.log("[Geo] Final check after delay:", JSON.stringify(status));
     }
 
+    // Still "prompt" here means the request ended without a grant. Never fall through to
+    // getCurrentPosition: it would open the prompt again under a running position deadline.
     if (!permissionGranted(status)) {
-      if (status?.location === "prompt" || status?.coarseLocation === "prompt") {
-        console.log("[Geo] Status is still prompt, proceeding to getCurrentPosition anyway");
-        return { granted: false, status };
-      }
-
       console.log("[Geo] Final permission check failed:", JSON.stringify(status));
       const error = new Error(locationPermissionHelpMessage());
       error.code = 1;

@@ -60,6 +60,7 @@ const SMOKE_SCRIPTS = [
   "location-permission-web-copy.mjs",
   "geo-native-shell.mjs",
   "geo-native-android-fast-fix.mjs",
+  "geo-first-launch-permission-prompt.mjs",
   "donotgroup-picker-disambiguation.mjs",
   "directions-error-messaging.mjs",
   "sydney-dogfood-gate.mjs",

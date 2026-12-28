@@ -31,7 +31,7 @@ var NextTrainGeo = (() => {
   };
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-  // ../../../node_modules/@capacitor/geolocation/dist/esm/web.js
+  // node_modules/@capacitor/geolocation/dist/esm/web.js
   var web_exports = {};
   __export(web_exports, {
     Geolocation: () => Geolocation,
@@ -39,7 +39,7 @@ var NextTrainGeo = (() => {
   });
   var import_core, GeolocationWeb, Geolocation;
   var init_web = __esm({
-    "../../../node_modules/@capacitor/geolocation/dist/esm/web.js"() {
+    "node_modules/@capacitor/geolocation/dist/esm/web.js"() {
       import_core = __require("@capacitor/core");
       GeolocationWeb = class extends import_core.WebPlugin {
         constructor() {
@@ -143,10 +143,10 @@ var NextTrainGeo = (() => {
     resetLocationPermissionCache: () => resetLocationPermissionCache
   });
 
-  // ../../../node_modules/@capacitor/geolocation/dist/esm/index.js
+  // node_modules/@capacitor/geolocation/dist/esm/index.js
   var import_core2 = __require("@capacitor/core");
 
-  // ../../../node_modules/@capacitor/synapse/dist/synapse.mjs
+  // node_modules/@capacitor/synapse/dist/synapse.mjs
   function s(t) {
     t.CapacitorUtils.Synapse = new Proxy(
       {},
@@ -193,7 +193,7 @@ var NextTrainGeo = (() => {
     typeof window > "u" || (window.CapacitorUtils = window.CapacitorUtils || {}, window.Capacitor !== void 0 && !t ? s(window) : window.cordova !== void 0 && u(window));
   }
 
-  // ../../../node_modules/@capacitor/geolocation/dist/esm/index.js
+  // node_modules/@capacitor/geolocation/dist/esm/index.js
   var Geolocation2 = (0, import_core2.registerPlugin)("Geolocation", {
     web: () => Promise.resolve().then(() => (init_web(), web_exports)).then((m) => new m.GeolocationWeb())
   });
@@ -228,7 +228,44 @@ var NextTrainGeo = (() => {
   }
   var permissionPromise = null;
   function resetLocationPermissionCache() {
-    permissionPromise = null;
+  }
+  var PERMISSION_POLL_MS = 1e3;
+  function permissionAnswered(status, before) {
+    return permissionGranted(status) || status?.coarseLocation === "granted" || permissionDenied(status) || // Android's first "Don't allow".
+    before === "prompt" && status?.location === "prompt-with-rationale";
+  }
+  function requestPermissionUntilAnswered(before) {
+    return new Promise((resolve, reject) => {
+      let done = false;
+      let timer = null;
+      let answeredReads = 0;
+      const finish = (settle, value) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        settle(value);
+      };
+      const poll = async () => {
+        let status = null;
+        try {
+          status = await Geolocation2.checkPermissions();
+        } catch (error) {
+          console.warn("[Geo] checkPermissions failed while waiting:", error);
+        }
+        if (done) return;
+        answeredReads = permissionAnswered(status, before) ? answeredReads + 1 : 0;
+        if (answeredReads > 1) {
+          finish(resolve, status);
+          return;
+        }
+        timer = setTimeout(poll, PERMISSION_POLL_MS);
+      };
+      timer = setTimeout(poll, PERMISSION_POLL_MS);
+      Geolocation2.requestPermissions({ permissions: ["location", "coarseLocation"] }).then(
+        (status) => finish(resolve, status),
+        (error) => finish(reject, error)
+      );
+    });
   }
   async function ensureLocationPermission() {
     if (permissionPromise) {
@@ -254,13 +291,7 @@ var NextTrainGeo = (() => {
       }
       try {
         console.log("[Geo] Requesting permissions...");
-        const requestPromise = Geolocation2.requestPermissions({
-          permissions: ["location", "coarseLocation"]
-        });
-        const timeoutPromise = new Promise((_, reject) => {
-          setTimeout(() => reject(new Error("Permission request timeout")), 15e3);
-        });
-        status = await Promise.race([requestPromise, timeoutPromise]);
+        status = await requestPermissionUntilAnswered(status?.location ?? status?.coarseLocation);
         console.log("[Geo] requestPermissions result:", JSON.stringify(status));
       } catch (error) {
         console.warn("[Geo] requestPermissions failed:", error);
@@ -272,10 +303,6 @@ var NextTrainGeo = (() => {
         console.log("[Geo] Final check after delay:", JSON.stringify(status));
       }
       if (!permissionGranted(status)) {
-        if (status?.location === "prompt" || status?.coarseLocation === "prompt") {
-          console.log("[Geo] Status is still prompt, proceeding to getCurrentPosition anyway");
-          return { granted: false, status };
-        }
         console.log("[Geo] Final permission check failed:", JSON.stringify(status));
         const error = new Error(locationPermissionHelpMessage());
         error.code = 1;
