@@ -59,3 +59,39 @@ error. Tapping Near me afterwards loaded normally.
 - Do not merge. Do not touch the connected phone, the signing setup or Google Play.
 - Dev servers: set `PORT` to a free port and `QA_BASE` to match. Never stop a process you did not start.
 - Leave no background sleep/poll loops or servers running.
+
+## Round 2 (28 Dec 2026): Mark failed PR #579 at 3521f112
+Read Mark's note first: https://github.com/tdrevans-aus/next-train-app/pull/579#issuecomment-8149697639
+
+Continue on the same PR and branch. Keep what works for a true first launch.
+
+**B1.** When Approximate was granted earlier, `permissionAnswered()` counts that old grant as an answer
+to the new prompt. The error appears about 3 s in, behind the open "change to precise" prompt, and a
+second tap issues an overlapping request.
+**B2.** With coarse granted, a request that ends with `location` still `prompt` gave a position on
+master and now gives an error.
+
+**Scope added:** Approximate-only riders on Android are always told location permission is needed,
+because `permissionGranted()` reads only `location`. That is the same rider-facing symptom and the
+same function, so fix it here instead of in a separate brief.
+
+### Extra acceptance criteria
+9. Android, `coarseLocation` granted and `location` not granted (`prompt`, `prompt-with-rationale` or
+   `denied`): Near me finds a station from the approximate position. No permission error, and no
+   unasked "change to precise" prompt on open, resume, relocate or a Near me tap.
+10. With approximate-only permission, no high-accuracy native request is issued by any caller,
+    including `forceFresh` and the low-then-high retry. Check in the installed plugin source which
+    options trigger a permission request, and cite the lines in the PR.
+11. On first launch, choosing Approximate after a wait of more than 30 s loads the board with no tap.
+12. A permission state that already existed before a request never counts as the answer to it.
+13. Criteria 1 to 8 still hold. Neither granted still shows the help message, and Precise riders keep
+    high-accuracy behaviour.
+14. If the plugin never settles and permission state never changes, a later Near me tap must still be
+    able to recover once the prompt is gone, without overlapping a prompt that is still open. If that
+    cannot be told apart reliably, explain why in the PR and choose the option that never shows a
+    false error.
+
+### Extra QA
+- Extend `qa/geo-first-launch-permission-prompt.mjs` so `coarseLocation` and `location` vary
+  independently, covering 9 to 12 and Mark's table in 4a. Show the new cases failing on 3521f112.
+- Re-run the scripts named above and `node qa/run-all.mjs --smoke`.

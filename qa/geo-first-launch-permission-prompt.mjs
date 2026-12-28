@@ -18,6 +18,18 @@
  *   5   (android) Don't wait, pick a station, Allow later: the pick stays.
  *   6   (android) the plugin promise never settles: granted, denied, first-time denial.
  *   7   (android) permission already granted: station at once, no requestPermissions.
+ *   9-10 (android) approximate already granted (location prompt, prompt-with-rationale, denied):
+ *       station from the approximate fix, no requestPermissions, no high-accuracy request from
+ *       any caller or retry.
+ *   11  (android) first launch, Approximate chosen after 36 s (or with a silent plugin).
+ *   12  (android) a prompt-with-rationale that predates the request is not an answer.
+ *   13  (android) Precise keeps high accuracy.
+ *   14  (android) prompt dismissed, plugin silent, nothing changed: a real Near me tap asks
+ *       again; nothing else does.
+ *
+ * The stub keeps coarseLocation and location apart, as Android 12+ does: a request made with
+ * only coarse granted opens the "change to precise" prompt, and so does a high-accuracy
+ * getCurrentPosition.
  *
  * Usage: node qa/geo-first-launch-permission-prompt.mjs
  */
@@ -34,30 +46,35 @@ const ERROR_COPY =
   "Location permission is needed|Location is off|your location in time|Location services are off";
 const HELP_COPY = { android: "Location permission is needed", ios: "Location is off for this visit" };
 
-function stubShell({ platform, coords, initialPermission, errorCopy }) {
+function stubShell({ platform, coords, initialPermission, initialCoarse, errorCopy }) {
   const geo = {
-    permission: initialPermission,
+    location: initialPermission,
+    coarse: initialCoarse,
     waiting: [], // native calls waiting on the prompt, oldest first
     requestCalls: 0,
     positionCalls: 0,
-    positionUnanswered: 0,
+    highCalls: 0, // high-accuracy position requests
+    highWithoutFine: 0, // ... made while Precise was not granted
     promptOverlaps: 0, // a permission request issued while one was already outstanding
+    failPositions: false,
     errorsSeen: [],
   };
   window.__geo = geo;
-  const unanswered = () => geo.permission === "prompt";
-  const status = () => ({ location: geo.permission, coarseLocation: geo.permission });
+  const status = () => ({ location: geo.location, coarseLocation: geo.coarse });
   const denial = () =>
     Object.assign(new Error("Location permission request was denied."), {
       code: "OS-PLUG-GLOC-0003",
     });
   const fix = () =>
-    new Promise((resolve) =>
-      setTimeout(() => resolve({ timestamp: Date.now(), coords: { ...coords, accuracy: 20 } }), 150)
+    new Promise((resolve, reject) =>
+      setTimeout(() => {
+        if (geo.failPositions) reject(new Error("Could not obtain location in time"));
+        else resolve({ timestamp: Date.now(), coords: { ...coords, accuracy: 20 } });
+      }, 150)
     );
   const settle = (call) => {
     if (call.kind === "request") call.resolve(status());
-    else if (geo.permission === "granted") fix().then(call.resolve);
+    else if (geo.coarse === "granted") fix().then(call.resolve, call.reject);
     else call.reject(denial());
   };
   // Every native call that needs the prompt comes through here.
@@ -71,10 +88,16 @@ function stubShell({ platform, coords, initialPermission, errorCopy }) {
       }
     });
 
-  // kind: "granted" | "denied" | "prompt-with-rationale". settlePlugin false: the answer is
-  // recorded but no native promise ever settles.
+  // kind: "granted" (Precise) | "approximate" | "denied" | "prompt-with-rationale" | "dismiss"
+  // (nothing changes). settlePlugin false: no native promise ever settles.
   window.__answer = (kind, settlePlugin = true) => {
-    geo.permission = kind;
+    if (kind === "approximate") {
+      geo.coarse = "granted";
+      geo.location = "prompt-with-rationale";
+    } else if (kind !== "dismiss") {
+      geo.location = kind;
+      geo.coarse = kind;
+    }
     const calls = geo.waiting.splice(0);
     if (settlePlugin) calls.forEach(settle);
   };
@@ -89,16 +112,20 @@ function stubShell({ platform, coords, initialPermission, errorCopy }) {
         },
         requestPermissions() {
           geo.requestCalls += 1;
-          if (geo.permission === "granted" || geo.permission === "denied") {
+          if (geo.location === "granted" || geo.location === "denied") {
             return Promise.resolve(status());
           }
           return awaitPrompt("request");
         },
-        getCurrentPosition() {
+        getCurrentPosition(options = {}) {
           geo.positionCalls += 1;
-          if (unanswered()) geo.positionUnanswered += 1;
-          if (geo.permission === "granted") return fix();
-          if (geo.permission === "denied") return Promise.reject(denial());
+          const high = Boolean(options.enableHighAccuracy);
+          if (high) geo.highCalls += 1;
+          if (high && geo.location !== "granted") geo.highWithoutFine += 1;
+          // GeolocationPlugin.getAlias: high accuracy needs `location`, low only coarse.
+          const needed = high ? geo.location : geo.coarse;
+          if (needed === "granted") return fix();
+          if (needed === "denied") return Promise.reject(denial());
           return awaitPrompt("position");
         },
         async watchPosition() {
@@ -122,7 +149,12 @@ function check(scenario, name, ok, detail) {
   if (!ok) failures.push({ scenario, check: name, detail });
 }
 
-async function firstLaunch(browser, platform, initialPermission = "prompt") {
+async function firstLaunch(
+  browser,
+  platform,
+  initialPermission = "prompt",
+  initialCoarse = initialPermission
+) {
   const context = await browser.newContext();
   // A native shell points some requests at production; keep QA on the local server.
   await context.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, async (route) => {
@@ -136,6 +168,7 @@ async function firstLaunch(browser, platform, initialPermission = "prompt") {
     platform,
     coords: WARWICK,
     initialPermission,
+    initialCoarse,
     errorCopy: ERROR_COPY,
   });
   await page.goto(`${BASE}/?fixture=normal`);
@@ -175,8 +208,8 @@ const promptOpen = (page) => until(page, (s) => s.waiting > 0, BOOT_MS);
 const onWarwick = (s) => Boolean(s.station?.includes("Warwick")) && s.boardEntries > 0;
 
 // otherCallers false is the phone's case: first launch, nothing touched until Allow.
-async function longWaitThenAllow(browser, platform, { otherCallers }) {
-  const name = `${platform}: allow after ${UNANSWERED_MS / 1000} s${otherCallers ? ", other callers" : ""}`;
+async function longWaitThenAllow(browser, platform, { otherCallers, answer = "granted" }) {
+  const name = `${platform}: ${answer === "granted" ? "allow" : answer} after ${UNANSWERED_MS / 1000} s${otherCallers ? ", other callers" : ""}`;
   const { context, page } = await firstLaunch(browser, platform);
   check(name, "prompt opens on first launch", (await promptOpen(page)).ok);
   await page.waitForTimeout(17_000);
@@ -196,11 +229,15 @@ async function longWaitThenAllow(browser, platform, { otherCallers }) {
   check(name, "one requestPermissions call", open.requestCalls === 1, open.requestCalls);
   check(name, "no overlapping permission requests", open.promptOverlaps === 0, open.promptOverlaps);
 
-  await page.evaluate(() => window.__answer("granted"));
+  await page.evaluate((kind) => window.__answer(kind), answer);
   const after = await until(page, onWarwick, 8_000);
   check(name, "station and board without another tap", after.ok, after.state);
   check(name, "no location error after Allow", after.state.errorsSeen.length === 0, after.state.errorsSeen);
   check(name, "navigator.geolocation never called", after.state.navigatorCalls === 0);
+  if (answer === "approximate") {
+    check(name, "no high-accuracy request", after.state.highCalls === 0, after.state.highCalls);
+    check(name, "no further permission prompt", after.state.requestCalls === 1, after.state.requestCalls);
+  }
   await context.close();
 }
 
@@ -250,7 +287,7 @@ async function neverSettles(browser, answer) {
   await page.evaluate((kind) => window.__answer(kind, false), answer);
   const after = await until(
     page,
-    answer === "granted"
+    answer === "granted" || answer === "approximate"
       ? onWarwick
       : (s) => s.pickerVisible && s.text.includes(HELP_COPY.android),
     8_000
@@ -272,6 +309,99 @@ async function alreadyGranted(browser) {
     return performance.now() - started;
   });
   check(name, "no added delay", directMs < 250, directMs);
+  await page.evaluate(() =>
+    window.NextTrainGeo.getCurrentPosition({ enableHighAccuracy: true, maximumAge: 0 })
+  );
+  const { state: high } = await until(page, () => true, 0);
+  check(name, "Precise keeps high accuracy", high.highCalls > 0, high.highCalls);
+  await context.close();
+}
+
+async function approximateAlreadyGranted(browser, location) {
+  const name = `android: approximate already granted, location ${location}`;
+  const { context, page } = await firstLaunch(browser, "android", location, "granted");
+  const noPrompt = (step, state) => {
+    check(name, `${step}: no requestPermissions call`, state.requestCalls === 0, state.requestCalls);
+    check(name, `${step}: no high-accuracy request`, state.highCalls === 0, state.highCalls);
+    check(name, `${step}: no location error`, state.errorsSeen.length === 0, state.errorsSeen);
+  };
+  const opened = await until(page, onWarwick, BOOT_MS);
+  check(name, "station from the approximate position", opened.ok, opened.state);
+  noPrompt("open", opened.state);
+
+  // Fail every attempt so each caller runs its whole retry ladder.
+  const retried = await page.evaluate(async () => {
+    window.__geo.failPositions = true;
+    const before = window.__geo.positionCalls;
+    for (const enableHighAccuracy of [true, false]) {
+      await window.NextTrainGeo.getCurrentPosition({
+        enableHighAccuracy,
+        maximumAge: enableHighAccuracy ? 0 : 1000,
+        timeout: 2000,
+      }).catch(() => {});
+    }
+    window.__geo.failPositions = false;
+    return window.__geo.positionCalls - before;
+  });
+  check(name, "retries ran", retried >= 4, retried);
+  noPrompt("retries", (await until(page, () => true, 0)).state);
+
+  const beforeTap = (await snapshot(page)).positionCalls;
+  await page.locator("#nearby-btn").click({ force: true }); // forceFresh
+  await page.evaluate(() =>
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))
+  );
+  await page.waitForTimeout(3_000);
+  const { state } = await until(page, () => true, 0);
+  check(name, "Near me tap asks for a position", state.positionCalls > beforeTap, state.positionCalls);
+  check(name, "board still showing", onWarwick(state), state);
+  noPrompt("tap and resume", state);
+  await context.close();
+}
+
+async function rationaleBeforeAsking(browser) {
+  const name = "android: prompt-with-rationale before asking";
+  const { context, page } = await firstLaunch(browser, "android", "prompt-with-rationale");
+  check(name, "prompt opens", (await promptOpen(page)).ok);
+  await page.waitForTimeout(6_000);
+  const { state } = await until(page, () => true, 0);
+  check(name, "old state is not an answer: no error", state.errorsSeen.length === 0, state.errorsSeen);
+  check(name, "no position request", state.positionCalls === 0, state.positionCalls);
+  await page.evaluate(() => window.__answer("approximate"));
+  const after = await until(page, onWarwick, 8_000);
+  check(name, "Approximate loads the board", after.ok, after.state);
+  check(name, "no error after answering", after.state.errorsSeen.length === 0, after.state.errorsSeen);
+  await context.close();
+}
+
+// gone true: the prompt was dismissed, nothing changed and the plugin said nothing. gone false
+// cannot happen on a phone (the prompt is modal); it shows that even then no error results.
+async function tapWithRequestOutstanding(browser, { gone }) {
+  const name = `android: Near me tap, request outstanding, prompt ${gone ? "gone" : "still open"}`;
+  const { context, page } = await firstLaunch(browser, "android");
+  check(name, "prompt opens on first launch", (await promptOpen(page)).ok);
+  if (gone) await page.evaluate(() => window.__answer("dismiss", false));
+  await page.waitForTimeout(3_000);
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    document.getElementById("nearby-btn").click();
+  });
+  await page.waitForTimeout(1_000);
+  const { state: untouched } = await until(page, () => true, 0);
+  check(name, "no new request without a real tap", untouched.requestCalls === 1, untouched.requestCalls);
+  await page.locator("#nearby-btn").click({ force: true });
+  const asked = await until(page, (s) => s.requestCalls === 2 && s.waiting === 1, 4_000);
+  check(name, "the tap asks again", asked.ok, asked.state);
+  await page.waitForTimeout(3_000);
+  const { state: open } = await until(page, () => true, 0);
+  check(name, "no error while the new prompt is open", open.errorsSeen.length === 0, open.errorsSeen);
+  if (gone) {
+    check(name, "no overlapping permission requests", open.promptOverlaps === 0, open.promptOverlaps);
+  }
+  await page.evaluate(() => window.__answer("granted"));
+  const after = await until(page, onWarwick, 8_000);
+  check(name, "station and board after Allow", after.ok, after.state);
+  check(name, "no location error", after.state.errorsSeen.length === 0, after.state.errorsSeen);
   await context.close();
 }
 
@@ -292,6 +422,14 @@ async function run() {
       neverSettles(browser, "denied"),
       neverSettles(browser, "prompt-with-rationale"),
       alreadyGranted(browser),
+      approximateAlreadyGranted(browser, "prompt"),
+      approximateAlreadyGranted(browser, "prompt-with-rationale"),
+      approximateAlreadyGranted(browser, "denied"),
+      longWaitThenAllow(browser, "android", { otherCallers: false, answer: "approximate" }),
+      neverSettles(browser, "approximate"),
+      rationaleBeforeAsking(browser),
+      tapWithRequestOutstanding(browser, { gone: true }),
+      tapWithRequestOutstanding(browser, { gone: false }),
     ];
     for (const result of await Promise.allSettled(scenarios)) {
       if (result.status === "rejected") {
