@@ -149,6 +149,11 @@ function check(scenario, name, ok, detail) {
   if (!ok) failures.push({ scenario, check: name, detail });
 }
 
+// Contexts not yet closed, each with the function that closes it.
+const openContexts = new Map();
+
+const closeContext = (context) => openContexts.get(context)();
+
 async function firstLaunch(
   browser,
   platform,
@@ -156,12 +161,25 @@ async function firstLaunch(
   initialCoarse = initialPermission
 ) {
   const context = await browser.newContext();
+  // A request can still be in the handler when the context closes, and its pending call then
+  // rejects. Only those rejections are ignored. The route stays in place until the context is
+  // gone, so a late request cannot reach production.
+  let closing = false;
+  openContexts.set(context, async () => {
+    closing = true;
+    openContexts.delete(context);
+    await context.close();
+  });
   // A native shell points some requests at production; keep QA on the local server.
   await context.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, async (route) => {
-    const url = new URL(route.request().url());
-    if (!url.pathname.startsWith("/api/")) return route.abort();
-    const response = await route.fetch({ url: `${BASE}${url.pathname}${url.search}` });
-    return route.fulfill({ response });
+    try {
+      const url = new URL(route.request().url());
+      if (!url.pathname.startsWith("/api/")) return await route.abort();
+      const response = await route.fetch({ url: `${BASE}${url.pathname}${url.search}` });
+      await route.fulfill({ response });
+    } catch (error) {
+      if (!closing) throw error;
+    }
   });
   const page = await context.newPage();
   await page.addInitScript(stubShell, {
@@ -238,7 +256,7 @@ async function longWaitThenAllow(browser, platform, { otherCallers, answer = "gr
     check(name, "no high-accuracy request", after.state.highCalls === 0, after.state.highCalls);
     check(name, "no further permission prompt", after.state.requestCalls === 1, after.state.requestCalls);
   }
-  await context.close();
+  await closeContext(context);
 }
 
 async function deny(browser, platform) {
@@ -255,7 +273,7 @@ async function deny(browser, platform) {
   check(name, "help message and station picker within 4 s", after.ok, after.state);
   check(name, "no native position request", after.state.positionCalls === 0, after.state.positionCalls);
   check(name, "permission asked once", after.state.requestCalls === 1, after.state.requestCalls);
-  await context.close();
+  await closeContext(context);
 }
 
 async function pickThenAllow(browser) {
@@ -276,7 +294,7 @@ async function pickThenAllow(browser) {
   const { state } = await until(page, () => true, 0);
   check(name, "later Allow keeps the picked station", Boolean(state.station?.includes("Edgewater")), state);
   check(name, "no location error", state.errorsSeen.length === 0, state.errorsSeen);
-  await context.close();
+  await closeContext(context);
 }
 
 async function neverSettles(browser, answer) {
@@ -294,7 +312,7 @@ async function neverSettles(browser, answer) {
   );
   check(name, "Near me recovers", after.ok, after.state);
   check(name, "no second permission request", after.state.requestCalls === 1, after.state.requestCalls);
-  await context.close();
+  await closeContext(context);
 }
 
 async function alreadyGranted(browser) {
@@ -314,7 +332,7 @@ async function alreadyGranted(browser) {
   );
   const { state: high } = await until(page, () => true, 0);
   check(name, "Precise keeps high accuracy", high.highCalls > 0, high.highCalls);
-  await context.close();
+  await closeContext(context);
 }
 
 async function approximateAlreadyGranted(browser, location) {
@@ -356,7 +374,7 @@ async function approximateAlreadyGranted(browser, location) {
   check(name, "Near me tap asks for a position", state.positionCalls > beforeTap, state.positionCalls);
   check(name, "board still showing", onWarwick(state), state);
   noPrompt("tap and resume", state);
-  await context.close();
+  await closeContext(context);
 }
 
 async function rationaleBeforeAsking(browser) {
@@ -371,7 +389,7 @@ async function rationaleBeforeAsking(browser) {
   const after = await until(page, onWarwick, 8_000);
   check(name, "Approximate loads the board", after.ok, after.state);
   check(name, "no error after answering", after.state.errorsSeen.length === 0, after.state.errorsSeen);
-  await context.close();
+  await closeContext(context);
 }
 
 // gone true: the prompt was dismissed, nothing changed and the plugin said nothing. gone false
@@ -402,7 +420,7 @@ async function tapWithRequestOutstanding(browser, { gone }) {
   const after = await until(page, onWarwick, 8_000);
   check(name, "station and board after Allow", after.ok, after.state);
   check(name, "no location error", after.state.errorsSeen.length === 0, after.state.errorsSeen);
-  await context.close();
+  await closeContext(context);
 }
 
 async function run() {
@@ -444,6 +462,8 @@ async function run() {
       console.log("PASS geo-first-launch-permission-prompt");
     }
   } finally {
+    // A scenario that threw part-way never closed its context.
+    await Promise.allSettled([...openContexts.keys()].map(closeContext));
     await browser.close();
     await stopDevServer(server);
   }
